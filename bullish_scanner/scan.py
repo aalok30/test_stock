@@ -5,8 +5,8 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from .detector import inspect_bullish_candle
-from .ema import latest_ema
-from .models import Setup
+from .ema import ema_series, latest_ema
+from .models import Candle, Setup
 from .risk import build_risk
 from .score import label_for, score_setup
 from .universe import Stock
@@ -19,6 +19,18 @@ class ScanResult:
     scanned: int
     failed: tuple[str, ...]
     skipped: tuple[str, ...]
+
+
+CHART_BARS = 48
+
+
+def chart_slice(candles_15: list[Candle]) -> tuple[tuple[Candle, ...], tuple[float | None, ...], tuple[float | None, ...]]:
+    """Keep the recent 15-minute bars and the EMA values computed on the full series."""
+    closes = [candle.close for candle in candles_15]
+    ema9 = ema_series(closes, 9)
+    ema20 = ema_series(closes, 20)
+    start = max(0, len(candles_15) - CHART_BARS)
+    return tuple(candles_15[start:]), tuple(ema9[start:]), tuple(ema20[start:])
 
 
 def evaluate_stock(stock: Stock, candles_15: list, candles_60: list) -> Setup | None:
@@ -37,6 +49,7 @@ def evaluate_stock(stock: Stock, candles_15: list, candles_60: list) -> Setup | 
     if risk is None:
         return None
     score, reasons = score_setup(check, ema15, ema60)
+    chart_candles, ema9_series, ema20_series = chart_slice(candles_15)
     return Setup(
         symbol=stock.symbol,
         name=stock.name,
@@ -50,6 +63,10 @@ def evaluate_stock(stock: Stock, candles_15: list, candles_60: list) -> Setup | 
         volume_ratio=check.volume_ratio,
         body_pct=check.body_pct,
         upper_wick_pct=check.upper_wick_pct,
+        candles=chart_candles,
+        ema9_series=ema9_series,
+        ema20_series=ema20_series,
+        resistance=check.resistance,
     )
 
 

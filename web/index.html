@@ -14,8 +14,11 @@
       --green: #3ddc84;
       --gold: #f0c14a;
       --red: #ff7b72;
+      --ema9: #6ec8ff;
+      --ema20: #c9a0ff;
     }
     * { box-sizing: border-box; }
+    html, body { overflow-x: hidden; }
     body {
       margin: 0;
       font-family: "Segoe UI", sans-serif;
@@ -39,17 +42,18 @@
     .stat { padding: 14px 16px; }
     .stat span { display: block; color: var(--muted); font-size: 0.82rem; }
     .stat strong { font-size: 1.15rem; }
-    .card { padding: 16px; margin-bottom: 12px; }
+    .card { padding: 16px; margin-bottom: 16px; }
     .row { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
     .symbol { font-size: 1.25rem; font-weight: 700; }
-    .label { color: var(--green); font-weight: 600; }
+    .label { color: var(--green); font-weight: 600; text-align: right; }
     .levels {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
       gap: 8px;
       margin-top: 12px;
     }
     .levels div { background: #0b1812; border-radius: 10px; padding: 8px 10px; }
+    .levels strong { white-space: nowrap; }
     .levels span { display: block; color: var(--muted); font-size: 0.75rem; }
     .empty { padding: 22px; color: var(--muted); }
     .note { color: var(--muted); font-size: 0.9rem; margin-top: 22px; }
@@ -61,6 +65,65 @@
       border-radius: 14px;
       padding: 12px 14px;
       margin-bottom: 16px;
+    }
+    .card .sub { margin: 4px 0 0; }
+    .chart-wrap {
+      margin-top: 14px;
+      background: #0b1812;
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      padding: 10px 10px 8px;
+    }
+    .chart-wrap h2 {
+      margin: 0 0 8px;
+      font-size: 0.95rem;
+      font-weight: 600;
+    }
+    canvas.chart {
+      display: block;
+      width: 100%;
+      max-width: 100%;
+      height: 340px;
+    }
+    @media (max-width: 640px) {
+      main { padding: 18px 12px 36px; }
+      h1 { font-size: 1.45rem; }
+      .label { text-align: left; }
+      canvas.chart { height: 300px; }
+      .links a { width: 100%; text-align: center; }
+    }
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 14px;
+      margin-top: 8px;
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+    .legend i {
+      display: inline-block;
+      width: 18px;
+      height: 3px;
+      margin-right: 6px;
+      vertical-align: middle;
+      border-radius: 2px;
+    }
+    .assumptions {
+      margin: 12px 0 0;
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: 0.9rem;
+    }
+    .assumptions li { margin: 4px 0; }
+    .links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
+    .links a {
+      display: inline-block;
+      padding: 8px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--line);
+      background: #0b1812;
+      text-decoration: none;
+      font-weight: 600;
     }
     .meta { color: var(--muted); margin-top: 10px; font-size: 0.9rem; }
     a { color: var(--green); }
@@ -78,11 +141,12 @@
     </section>
     <section id="banner"></section>
     <section id="results"></section>
-    <p class="note">This page shows scanner results only. It does not place orders and it is not investment advice.</p>
+    <p class="note">This page shows scanner results only. It does not place orders and it is not investment advice. Chartink and NSE Technical Charting open the same stock on those free sites. The entry, stop, and targets are drawn on this page.</p>
   </main>
   <script>
     const results = document.getElementById("results");
     const banner = document.getElementById("banner");
+    let drawnSetups = [];
 
     function formatTime(value) {
       if (!value) return "—";
@@ -95,45 +159,273 @@
       return Number(value).toFixed(2);
     }
 
+    function shortTime(value) {
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return value || "—";
+      return date.toLocaleString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        day: "2-digit",
+        month: "short",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }) + " IST";
+    }
+
+    function clock(value) {
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return "";
+      return date.toLocaleTimeString("en-IN", {
+        timeZone: "Asia/Kolkata",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      });
+    }
+
+    function escapeHtml(value) {
+      return String(value ?? "").replace(/[&<>"']/g, (char) => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;",
+      }[char]));
+    }
+
+    function chartLink(url, host) {
+      if (typeof url !== "string" || !url.startsWith(host)) return "";
+      return url;
+    }
+
     function render(data) {
       document.getElementById("as-of").textContent = formatTime(data.as_of);
       document.getElementById("market").textContent = data.market_open ? "Open" : (data.trading_day ? "Closed for now" : "Closed today");
       document.getElementById("scanned").textContent = data.scanned ?? "—";
       const setups = data.setups || [];
+      drawnSetups = setups;
       document.getElementById("count").textContent = String(setups.length);
-      banner.innerHTML = data.preview ? `<div class="banner">${data.preview_note || "Preview cards from recent charts."}</div>` : "";
+      banner.innerHTML = data.preview ? `<div class="banner">${escapeHtml(data.preview_note || "Preview cards from recent charts.")}</div>` : "";
       if (!setups.length) {
         results.innerHTML = '<div class="empty">No bullish momentum setup passed every rule on the latest completed candles.</div>';
         return;
       }
-      results.innerHTML = setups.map((setup) => {
+      results.innerHTML = setups.map((setup, index) => {
         const risk = setup.risk || {};
         const ema15 = setup.ema15 || {};
         const ema60 = setup.ema60 || {};
-        const chart = setup.chart ? `<a href="${setup.chart}" target="_blank" rel="noreferrer">Open chart</a>` : "";
+        const chartink = chartLink(setup.chartink_url, "https://chartink.com/stocks/");
+        const nse = chartLink(setup.nse_chart_url, "https://charting.nseindia.in/");
+        const reasons = (setup.reasons || []).map((reason) => `<li>${escapeHtml(reason)}</li>`).join("");
+        const links = [
+          chartink ? `<a href="${escapeHtml(chartink)}" target="_blank" rel="noreferrer">Open on Chartink</a>` : "",
+          nse ? `<a href="${escapeHtml(nse)}" target="_blank" rel="noreferrer">Open on NSE charting</a>` : "",
+        ].join("");
         return `<article class="card">
           <div class="row">
             <div>
-              <div class="symbol">${setup.symbol}</div>
-              <div class="sub">${setup.name || ""}</div>
+              <div class="symbol">${escapeHtml(setup.symbol)}</div>
+              <div class="sub">${escapeHtml(setup.name || "")}</div>
             </div>
-            <div class="label">${setup.score} · ${setup.label}</div>
+            <div class="label">${escapeHtml(setup.score)} · ${escapeHtml(setup.label)}</div>
           </div>
           <div class="levels">
             <div><span>Entry</span><strong>${money(risk.entry)}</strong></div>
             <div><span>Stop</span><strong>${money(risk.stop)}</strong></div>
             <div><span>Target 1</span><strong>${money(risk.target1)}</strong></div>
             <div><span>Target 2</span><strong>${money(risk.target2)}</strong></div>
-            <div><span>R:R</span><strong>${risk.rr_target1} / ${risk.rr_target2}</strong></div>
-            <div><span>Candle</span><strong>${formatTime(setup.candle_time)}</strong></div>
+            <div><span>R:R</span><strong>${escapeHtml(risk.rr_target1)} / ${escapeHtml(risk.rr_target2)}</strong></div>
+            <div><span>Candle</span><strong>${shortTime(setup.candle_time)}</strong></div>
             <div><span>15m EMA 9 / 20</span><strong>${money(ema15.ema9)} / ${money(ema15.ema20)}</strong></div>
             <div><span>1h EMA 9 / 20</span><strong>${money(ema60.ema9)} / ${money(ema60.ema20)}</strong></div>
             <div><span>Volume</span><strong>${Number(setup.volume_ratio || 0).toFixed(2)}x</strong></div>
             <div><span>Body</span><strong>${Math.round((setup.body_pct || 0) * 100)}%</strong></div>
           </div>
-          <div class="meta">${chart}</div>
+          <div class="chart-wrap">
+            <h2>15-minute setup with the scanner levels</h2>
+            <canvas class="chart" data-index="${index}" aria-label="${escapeHtml(setup.symbol)} 15-minute chart"></canvas>
+            <div class="legend">
+              <span><i style="background:#6ec8ff"></i>EMA 9</span>
+              <span><i style="background:#c9a0ff"></i>EMA 20</span>
+              <span><i style="background:#f0c14a"></i>Entry</span>
+              <span><i style="background:#ff7b72"></i>Stop</span>
+              <span><i style="background:#7ddea2"></i>Target 1</span>
+              <span><i style="background:#3ddc84"></i>Target 2</span>
+              <span><i style="background:#9bb5a6"></i>Prior 20-candle high</span>
+            </div>
+          </div>
+          <ul class="assumptions">
+            <li>Entry is the completed 15-minute close at ${money(risk.entry)}.</li>
+            <li>Stop is ${money(risk.stop)}, the lower of the signal candle low and the 15-minute EMA 20.</li>
+            <li>Target 1 is 1.5R at ${money(risk.target1)}. Target 2 is 2.5R at ${money(risk.target2)}.</li>
+            <li>The signal close broke the prior 20-candle high${setup.resistance != null ? " at " + money(setup.resistance) : ""}.</li>
+          </ul>
+          ${reasons ? `<ul class="assumptions">${reasons}</ul>` : ""}
+          <div class="links">${links}</div>
+          <div class="meta">Open the same stock on Chartink or NSE Technical Charting. Those free charts do not carry these scanner lines; the levels are drawn on this page.</div>
         </article>`;
       }).join("");
+      drawCharts();
+    }
+
+    function drawCharts() {
+      document.querySelectorAll("canvas.chart").forEach((canvas) => {
+        const setup = drawnSetups[Number(canvas.dataset.index)];
+        if (setup) drawChart(canvas, setup);
+      });
+    }
+
+    function drawChart(canvas, setup) {
+      const candles = setup.candles || [];
+      const risk = setup.risk || {};
+      const rect = canvas.getBoundingClientRect();
+      const width = Math.max(280, Math.floor(rect.width));
+      const height = Math.max(240, Math.floor(rect.height));
+      const dpr = window.devicePixelRatio || 1;
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      const ctx = canvas.getContext("2d");
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.clearRect(0, 0, width, height);
+      ctx.fillStyle = "#0b1812";
+      ctx.fillRect(0, 0, width, height);
+      if (!candles.length) {
+        ctx.fillStyle = "#9bb5a6";
+        ctx.font = "13px Segoe UI, sans-serif";
+        ctx.fillText("Chart candles are not in this scan yet.", 12, 28);
+        return;
+      }
+
+      const compact = width < 560;
+      const pad = { top: 18, right: compact ? 52 : 96, bottom: 52, left: compact ? 46 : 54 };
+      const volumeTop = height - pad.bottom + 8;
+      const plotH = volumeTop - pad.top - 10;
+      const plotW = width - pad.left - pad.right;
+      const levels = [risk.entry, risk.stop, risk.target1, risk.target2, setup.resistance]
+        .map(Number)
+        .filter((value) => Number.isFinite(value));
+      let min = Math.min(...candles.map((bar) => bar.low), ...levels);
+      let max = Math.max(...candles.map((bar) => bar.high), ...levels);
+      candles.forEach((bar) => {
+        if (bar.ema9 != null) { min = Math.min(min, bar.ema9); max = Math.max(max, bar.ema9); }
+        if (bar.ema20 != null) { min = Math.min(min, bar.ema20); max = Math.max(max, bar.ema20); }
+      });
+      const span = Math.max(max - min, 0.01);
+      min -= span * 0.06;
+      max += span * 0.06;
+      const y = (price) => pad.top + ((max - price) / (max - min)) * plotH;
+      const slot = plotW / candles.length;
+      const bodyW = Math.max(2, slot * 0.62);
+      const maxVol = Math.max(...candles.map((bar) => bar.volume || 0), 1);
+
+      ctx.strokeStyle = "#234232";
+      ctx.lineWidth = 1;
+      for (let i = 0; i < 4; i += 1) {
+        const price = min + ((max - min) * i) / 3;
+        const yy = y(price);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, yy);
+        ctx.lineTo(width - pad.right, yy);
+        ctx.stroke();
+        ctx.fillStyle = "#9bb5a6";
+        ctx.font = "11px Segoe UI, sans-serif";
+        ctx.textAlign = "right";
+        ctx.fillText(price.toFixed(2), pad.left - 6, yy + 4);
+      }
+
+      candles.forEach((bar, index) => {
+        const x = pad.left + slot * index + slot / 2;
+        const up = bar.close >= bar.open;
+        const color = up ? "#3ddc84" : "#ff7b72";
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.beginPath();
+        ctx.moveTo(x, y(bar.high));
+        ctx.lineTo(x, y(bar.low));
+        ctx.stroke();
+        const top = y(Math.max(bar.open, bar.close));
+        const bottom = y(Math.min(bar.open, bar.close));
+        const bodyH = Math.max(1, bottom - top);
+        ctx.fillRect(x - bodyW / 2, top, bodyW, bodyH);
+        const volH = ((bar.volume || 0) / maxVol) * (pad.bottom - 18);
+        ctx.globalAlpha = 0.55;
+        ctx.fillRect(x - bodyW / 2, height - 14 - volH, bodyW, volH);
+        ctx.globalAlpha = 1;
+      });
+
+      function line(values, color) {
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        let started = false;
+        values.forEach((value, index) => {
+          if (value == null || !Number.isFinite(Number(value))) {
+            started = false;
+            return;
+          }
+          const x = pad.left + slot * index + slot / 2;
+          const yy = y(Number(value));
+          if (!started) {
+            ctx.moveTo(x, yy);
+            started = true;
+          } else {
+            ctx.lineTo(x, yy);
+          }
+        });
+        ctx.stroke();
+      }
+
+      line(candles.map((bar) => bar.ema9), "#6ec8ff");
+      line(candles.map((bar) => bar.ema20), "#c9a0ff");
+
+      const marks = [
+        [setup.resistance, "#9bb5a6", "Break"],
+        [risk.target2, "#3ddc84", "T2"],
+        [risk.target1, "#7ddea2", "T1"],
+        [risk.entry, "#f0c14a", "Entry"],
+        [risk.stop, "#ff7b72", "Stop"],
+      ].filter((item) => Number.isFinite(Number(item[0])))
+        .map((item) => ({ price: Number(item[0]), color: item[1], label: item[2], y: y(Number(item[0])) }))
+        .sort((a, b) => a.y - b.y);
+      const placed = [];
+      marks.forEach((mark) => {
+        ctx.strokeStyle = mark.color;
+        ctx.lineWidth = 1.2;
+        ctx.setLineDash([5, 4]);
+        ctx.beginPath();
+        ctx.moveTo(pad.left, mark.y);
+        ctx.lineTo(width - pad.right, mark.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+        let labelY = mark.y;
+        while (placed.some((prev) => Math.abs(prev - labelY) < 13)) labelY += 13;
+        const maxY = volumeTop - 4;
+        if (labelY > maxY) labelY = mark.y - 13;
+        placed.push(labelY);
+        ctx.fillStyle = mark.color;
+        ctx.font = "11px Segoe UI, sans-serif";
+        ctx.textAlign = "left";
+        const text = compact ? mark.label : mark.label + " " + mark.price.toFixed(2);
+        ctx.fillText(text, width - pad.right + 6, labelY + 3);
+      });
+
+      const signalX = pad.left + slot * (candles.length - 1) + slot / 2;
+      ctx.strokeStyle = "#f0c14a";
+      ctx.setLineDash([2, 3]);
+      ctx.beginPath();
+      ctx.moveTo(signalX, pad.top);
+      ctx.lineTo(signalX, volumeTop);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      const first = candles[0];
+      const last = candles[candles.length - 1];
+      ctx.fillStyle = "#9bb5a6";
+      ctx.font = "11px Segoe UI, sans-serif";
+      ctx.textAlign = "left";
+      ctx.fillText(clock(first.ts), pad.left, height - 4);
+      ctx.textAlign = "right";
+      ctx.fillText(clock(last.ts) + " signal", width - pad.right, height - 4);
     }
 
     async function load() {
@@ -148,6 +440,7 @@
 
     load();
     setInterval(load, 30000);
+    window.addEventListener("resize", drawCharts);
   </script>
 </body>
 </html>

@@ -33,6 +33,32 @@ def test_evaluate_stock_returns_a_scored_setup():
     assert setup.risk.entry == round(signal.close, 2)
     assert setup.risk.stop < setup.risk.entry
     assert setup.risk.target2 > setup.risk.target1 > setup.risk.entry
+    assert setup.candles
+    payload = setup.to_dict()
+    assert payload["chartink_url"] == "https://chartink.com/stocks/test.html"
+    assert payload["nse_chart_url"] == "https://charting.nseindia.in/?symbol=TEST"
+    assert payload["candles"][-1]["close"] == signal.close
+    assert payload["candles"][-1]["ema9"] == round(setup.ema15.ema9, 4)
+    assert payload["candles"][-1]["ema20"] == round(setup.ema15.ema20, 4)
+    assert payload["resistance"] is not None
+
+
+def test_chart_links_encode_symbols():
+    stock = Stock("M&M", "Mahindra & Mahindra Ltd.", "Automobile")
+    trend = rising_series(25, SESSION_START, 15, start_price=90)
+    signal = candle(
+        trend[-1].ts + timedelta(minutes=15),
+        trend[-1].close,
+        trend[-1].close + 2.2,
+        trend[-1].close - 0.05,
+        trend[-1].close + 2.1,
+        4000,
+    )
+    setup = evaluate_stock(stock, trend + [signal], rising_series(30, SESSION_START, 60, start_price=80))
+    assert setup is not None
+    payload = setup.to_dict()
+    assert payload["chartink_url"] == "https://chartink.com/stocks/m%26m.html"
+    assert payload["nse_chart_url"] == "https://charting.nseindia.in/?symbol=M%26M"
 
 
 def test_risk_plan_uses_one_and_a_half_and_two_and_a_half_r():

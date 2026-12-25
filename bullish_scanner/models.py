@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass
 from datetime import datetime
+from urllib.parse import quote
 
 
 @dataclass(frozen=True)
@@ -62,8 +63,35 @@ class Setup:
     volume_ratio: float
     body_pct: float
     upper_wick_pct: float
+    candles: tuple[Candle, ...] = ()
+    ema9_series: tuple[float | None, ...] = ()
+    ema20_series: tuple[float | None, ...] = ()
+    resistance: float | None = None
 
     def to_dict(self) -> dict:
         payload = asdict(self)
         payload["candle_time"] = self.candle_time.isoformat()
+        payload.pop("ema9_series", None)
+        payload.pop("ema20_series", None)
+        payload["candles"] = []
+        for index, candle in enumerate(self.candles):
+            ema9 = self.ema9_series[index] if index < len(self.ema9_series) else None
+            ema20 = self.ema20_series[index] if index < len(self.ema20_series) else None
+            payload["candles"].append(
+                {
+                    "ts": candle.ts.isoformat(),
+                    "open": candle.open,
+                    "high": candle.high,
+                    "low": candle.low,
+                    "close": candle.close,
+                    "volume": candle.volume,
+                    "ema9": None if ema9 is None else round(ema9, 4),
+                    "ema20": None if ema20 is None else round(ema20, 4),
+                }
+            )
+        symbol = quote(self.symbol, safe="")
+        payload["chartink_url"] = (
+            "https://chartink.com/stocks/" + quote(self.symbol.lower(), safe="") + ".html"
+        )
+        payload["nse_chart_url"] = f"https://charting.nseindia.in/?symbol={symbol}"
         return payload
