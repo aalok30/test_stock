@@ -1,0 +1,48 @@
+# NSE bullish momentum scanner
+
+Independent cash-market scanner for NSE stocks. It looks for bullish 15-minute momentum with EMA 9 and EMA 20, then confirms the trend on the 1-hour chart.
+
+This project is separate from the NIFTY F&O bot. It does not place orders.
+
+## What it checks
+
+On each completed 15-minute candle:
+
+- The candle is green.
+- Body strength is at least 65% of the candle range.
+- Upper wick is below 15% of the range.
+- Volume is at least 1.5 times the previous 20-candle average.
+- Close breaks the highest high of the previous 20 candles.
+- 15-minute EMA 9 is above EMA 20, and the close is above both.
+- 1-hour EMA 9 is above EMA 20, and the 1-hour close is above EMA 20.
+
+A setup is scored out of 100. 75 or higher is Strong Bullish. 85 or higher is Very Strong Bullish.
+
+Risk levels use the completed candle close as entry. The stop is the lower of the candle low and the 15-minute EMA 20. Target 1 is 1.5R. Target 2 is 2.5R.
+
+## Data
+
+Candles come from Yahoo Finance (`SYMBOL.NS`). No API key is required. The first universe is the Nifty 50 list in `data/nifty50.csv`.
+
+Yahoo adds a flat 15:30 print after the cash session. The scanner drops that bar and uses only completed candles.
+
+## Run locally
+
+```bash
+uv sync
+uv run scanner ema RELIANCE
+uv run scanner scan --limit 5
+uv run scanner scan --output output/latest.json
+```
+
+## Market-hours scan on GitHub
+
+The website can stay on Vercel. The scan itself runs in this public GitHub repository with GitHub Actions, so a home computer does not need to stay on.
+
+`.github/workflows/scanner.yml` starts twice each weekday, at 09:10 IST and 12:10 IST. Each job stays awake and scans after every completed 15-minute candle. GitHub may start a scheduled job several minutes late. The job then waits for the next completed candle.
+
+Scheduled workflows run only from the default branch. In a public repository, GitHub turns the schedule off after 60 days with no repository activity.
+
+## Next
+
+Scan results are written to `output/latest.json`. A hosted database and the Vercel website come after this scanner is running on GitHub.
