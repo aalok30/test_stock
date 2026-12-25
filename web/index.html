@@ -26,7 +26,9 @@
       color: var(--text);
     }
     main { max-width: 1100px; margin: 0 auto; padding: 28px 18px 48px; }
-    h1 { margin: 0 0 6px; font-size: 1.8rem; }
+    h1, h2 { margin: 0 0 6px; }
+    h1 { font-size: 1.8rem; }
+    h2 { font-size: 1.25rem; margin-top: 8px; }
     .sub { color: var(--muted); margin: 0 0 22px; }
     .stats {
       display: grid;
@@ -132,19 +134,22 @@
 <body>
   <main>
     <h1>NSE Bullish Momentum Scanner</h1>
-    <p class="sub">Nifty 50 cash stocks. 15-minute signal, 1-hour EMA 9 and EMA 20 confirmation. The page refreshes every 30 seconds.</p>
+    <p class="sub">Nifty 50 momentum setups, plus Nifty 200 stocks that pulled back on the upside and then broke out. The page refreshes every 30 seconds.</p>
     <section class="stats">
       <div class="stat"><span>Last scan</span><strong id="as-of">Loading…</strong></div>
       <div class="stat"><span>Market</span><strong id="market">—</strong></div>
       <div class="stat"><span>Stocks scanned</span><strong id="scanned">—</strong></div>
       <div class="stat"><span>Setups</span><strong id="count">—</strong></div>
+      <div class="stat"><span>Pullback breakouts</span><strong id="pullback-count">—</strong></div>
     </section>
     <section id="banner"></section>
+    <section id="pullbacks"></section>
     <section id="results"></section>
-    <p class="note">This page shows scanner results only. It does not place orders and it is not investment advice. Chartink and NSE Technical Charting open the same stock on those free sites. The entry, stop, and targets are drawn on this page.</p>
+    <p class="note">This page shows scanner results only. It does not place orders and it is not investment advice. Chartink and NSE Technical Charting open the same stock on those free sites. The scanner levels are drawn on this page.</p>
   </main>
   <script>
     const results = document.getElementById("results");
+    const pullbacks = document.getElementById("pullbacks");
     const banner = document.getElementById("banner");
     let drawnSetups = [];
 
@@ -198,29 +203,86 @@
       return url;
     }
 
+    function chartLinks(setup) {
+      const chartink = chartLink(setup.chartink_url, "https://chartink.com/stocks/");
+      const nse = chartLink(setup.nse_chart_url, "https://charting.nseindia.in/");
+      return [
+        chartink ? `<a href="${escapeHtml(chartink)}" target="_blank" rel="noreferrer">Open on Chartink</a>` : "",
+        nse ? `<a href="${escapeHtml(nse)}" target="_blank" rel="noreferrer">Open on NSE charting</a>` : "",
+      ].join("");
+    }
+
+    function renderPullbacks(data, startIndex) {
+      const block = data.pullback || {};
+      const setups = block.setups || [];
+      document.getElementById("pullback-count").textContent = String(setups.length);
+      if (!setups.length) {
+        pullbacks.innerHTML = '<h2>Upside pullback breakouts</h2><div class="empty">No Nifty 200 stock held an upside pullback and then broke out on the latest completed candles.</div>';
+        return;
+      }
+      const names = setups.map((setup) => escapeHtml(setup.symbol)).join(", ");
+      pullbacks.innerHTML = `<h2>Upside pullback breakouts</h2>
+        <p class="sub">These Nifty 200 stocks pulled back toward EMA 9 and EMA 20, held EMA 20, and then broke out. Names: ${names}.</p>
+        ${setups.map((setup, offset) => {
+          const index = startIndex + offset;
+          const frames = setup.also_timeframe ? `${setup.timeframe} and ${setup.also_timeframe}` : setup.timeframe;
+          return `<article class="card">
+            <div class="row">
+              <div>
+                <div class="symbol">${escapeHtml(setup.symbol)}</div>
+                <div class="sub">${escapeHtml(setup.name || "")}</div>
+              </div>
+              <div class="label">${escapeHtml(frames)} · ${money(setup.thrust_pct)}%</div>
+            </div>
+            <div class="levels">
+              <div><span>Pullback low</span><strong>${money(setup.pullback_low)}</strong></div>
+              <div><span>Pullback</span><strong>${shortTime(setup.pullback_time)}</strong></div>
+              <div><span>Breakout close</span><strong>${money(setup.breakout_close)}</strong></div>
+              <div><span>Breakout</span><strong>${shortTime(setup.breakout_time)}</strong></div>
+              <div><span>Last close</span><strong>${money(setup.last_close)}</strong></div>
+              <div><span>EMA 9 / 20</span><strong>${money(setup.ema9)} / ${money(setup.ema20)}</strong></div>
+            </div>
+            <div class="chart-wrap">
+              <h2>${escapeHtml(setup.timeframe)} chart with the pullback and breakout</h2>
+              <canvas class="chart" data-index="${index}" aria-label="${escapeHtml(setup.symbol)} pullback chart"></canvas>
+              <div class="legend">
+                <span><i style="background:#6ec8ff"></i>EMA 9</span>
+                <span><i style="background:#c9a0ff"></i>EMA 20</span>
+                <span><i style="background:#ff7b72"></i>Pullback low</span>
+                <span><i style="background:#f0c14a"></i>Breakout close</span>
+              </div>
+            </div>
+            <ul class="assumptions">
+              <li>The pullback low is ${money(setup.pullback_low)} at ${shortTime(setup.pullback_time)}.</li>
+              <li>The breakout candle closed at ${money(setup.breakout_close)} on ${shortTime(setup.breakout_time)}.</li>
+              <li>The move from the pullback low is ${money(setup.thrust_pct)}%. Last close is ${money(setup.last_close)}, still above EMA 9 and EMA 20.</li>
+            </ul>
+            <div class="links">${chartLinks(setup)}</div>
+          </article>`;
+        }).join("")}`;
+    }
+
     function render(data) {
       document.getElementById("as-of").textContent = formatTime(data.as_of);
       document.getElementById("market").textContent = data.market_open ? "Open" : (data.trading_day ? "Closed for now" : "Closed today");
       document.getElementById("scanned").textContent = data.scanned ?? "—";
       const setups = data.setups || [];
-      drawnSetups = setups;
+      const pullbackSetups = (data.pullback && data.pullback.setups) || [];
+      drawnSetups = setups.concat(pullbackSetups);
       document.getElementById("count").textContent = String(setups.length);
       banner.innerHTML = data.preview ? `<div class="banner">${escapeHtml(data.preview_note || "Preview cards from recent charts.")}</div>` : "";
+      renderPullbacks(data, setups.length);
       if (!setups.length) {
         results.innerHTML = '<div class="empty">No bullish momentum setup passed every rule on the latest completed candles.</div>';
+        drawCharts();
         return;
       }
       results.innerHTML = setups.map((setup, index) => {
         const risk = setup.risk || {};
         const ema15 = setup.ema15 || {};
         const ema60 = setup.ema60 || {};
-        const chartink = chartLink(setup.chartink_url, "https://chartink.com/stocks/");
-        const nse = chartLink(setup.nse_chart_url, "https://charting.nseindia.in/");
         const reasons = (setup.reasons || []).map((reason) => `<li>${escapeHtml(reason)}</li>`).join("");
-        const links = [
-          chartink ? `<a href="${escapeHtml(chartink)}" target="_blank" rel="noreferrer">Open on Chartink</a>` : "",
-          nse ? `<a href="${escapeHtml(nse)}" target="_blank" rel="noreferrer">Open on NSE charting</a>` : "",
-        ].join("");
+        const links = chartLinks(setup);
         return `<article class="card">
           <div class="row">
             <div>
@@ -301,7 +363,7 @@
       const volumeTop = height - pad.bottom + 8;
       const plotH = volumeTop - pad.top - 10;
       const plotW = width - pad.left - pad.right;
-      const levels = [risk.entry, risk.stop, risk.target1, risk.target2, setup.resistance]
+      const levels = [risk.entry, risk.stop, risk.target1, risk.target2, setup.resistance, setup.pullback_low, setup.breakout_close]
         .map(Number)
         .filter((value) => Number.isFinite(value));
       let min = Math.min(...candles.map((bar) => bar.low), ...levels);
@@ -378,13 +440,16 @@
       line(candles.map((bar) => bar.ema9), "#6ec8ff");
       line(candles.map((bar) => bar.ema20), "#c9a0ff");
 
-      const marks = [
+      const marks = (setup.pullback_low != null ? [
+        [setup.pullback_low, "#ff7b72", "Pullback"],
+        [setup.breakout_close, "#f0c14a", "Breakout"],
+      ] : [
         [setup.resistance, "#9bb5a6", "Break"],
         [risk.target2, "#3ddc84", "T2"],
         [risk.target1, "#7ddea2", "T1"],
         [risk.entry, "#f0c14a", "Entry"],
         [risk.stop, "#ff7b72", "Stop"],
-      ].filter((item) => Number.isFinite(Number(item[0])))
+      ]).filter((item) => Number.isFinite(Number(item[0])))
         .map((item) => ({ price: Number(item[0]), color: item[1], label: item[2], y: y(Number(item[0])) }))
         .sort((a, b) => a.y - b.y);
       const placed = [];
@@ -409,7 +474,12 @@
         ctx.fillText(text, width - pad.right + 6, labelY + 3);
       });
 
-      const signalX = pad.left + slot * (candles.length - 1) + slot / 2;
+      let signalIndex = candles.length - 1;
+      if (setup.breakout_time) {
+        const found = candles.findIndex((bar) => bar.ts === setup.breakout_time);
+        if (found >= 0) signalIndex = found;
+      }
+      const signalX = pad.left + slot * signalIndex + slot / 2;
       ctx.strokeStyle = "#f0c14a";
       ctx.setLineDash([2, 3]);
       ctx.beginPath();
@@ -425,7 +495,7 @@
       ctx.textAlign = "left";
       ctx.fillText(clock(first.ts), pad.left, height - 4);
       ctx.textAlign = "right";
-      ctx.fillText(clock(last.ts) + " signal", width - pad.right, height - 4);
+      ctx.fillText(clock(candles[signalIndex].ts) + (setup.breakout_time ? " breakout" : " signal"), width - pad.right, height - 4);
     }
 
     async function load() {

@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .ema import latest_ema
 from .hours import IST, is_session_time, is_trading_day, now_ist
+from .pullback import scan_pullbacks
 from .scan import scan_universe
 from .universe import load_universe
 from .yahoo import YahooCandles
@@ -52,6 +53,7 @@ def cmd_scan(universe: str, now: datetime, limit: int | None, output: Path | Non
     if not is_trading_day(now.date()):
         print(f"{now.date().isoformat()} is not an NSE trading day. Scanning the latest completed candles.")
     result = scan_universe(stocks, now)
+    pullbacks = scan_pullbacks(load_universe("nifty200"), now)
     print(f"Scanned {result.scanned} stocks at {now.isoformat()}")
     if result.failed:
         print("Data failed: " + ", ".join(result.failed))
@@ -65,6 +67,17 @@ def cmd_scan(universe: str, now: datetime, limit: int | None, output: Path | Non
             f"T1 {risk.target1:.2f}  T2 {risk.target2:.2f}  "
             f"R:R {risk.rr_target1:.1f}/{risk.rr_target2:.1f}"
         )
+    print(f"Upside pullback breakouts: {len(pullbacks.setups)} of {pullbacks.scanned}")
+    if pullbacks.failed:
+        print("Pullback data failed: " + ", ".join(pullbacks.failed))
+    for setup in pullbacks.setups:
+        hit = setup.hit
+        extra = f" and {setup.also_timeframe}" if setup.also_timeframe else ""
+        print(
+            f"{setup.symbol:12} {hit.timeframe}{extra:8} "
+            f"pullback {hit.pullback_low:.2f}  breakout {hit.breakout_close:.2f}  "
+            f"thrust {hit.thrust_pct:.2f}%  last {hit.last_close:.2f}"
+        )
     if output:
         output.parent.mkdir(parents=True, exist_ok=True)
         payload = {
@@ -75,10 +88,16 @@ def cmd_scan(universe: str, now: datetime, limit: int | None, output: Path | Non
             "scanned": result.scanned,
             "failed": list(result.failed),
             "setups": [setup.to_dict() for setup in result.setups],
+            "pullback": {
+                "universe": "nifty200",
+                "scanned": pullbacks.scanned,
+                "failed": list(pullbacks.failed),
+                "setups": [setup.to_dict() for setup in pullbacks.setups],
+            },
         }
         output.write_text(json.dumps(payload, indent=2))
         print(f"Wrote {output}")
-    return 0 if not result.failed else 1
+    return 0 if not result.failed and not pullbacks.failed else 1
 
 
 def main(argv: list[str] | None = None) -> int:
