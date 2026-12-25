@@ -36,7 +36,7 @@ def test_evaluate_stock_returns_a_scored_setup():
     assert setup.candles
     payload = setup.to_dict()
     assert payload["chartink_url"] == "https://chartink.com/stocks/test.html"
-    assert payload["nse_chart_url"] == "https://charting.nseindia.in/?symbol=TEST"
+    assert payload["nse_chart_url"] == "https://charting.nseindia.in/?symbol=TEST-EQ&interval=15"
     assert payload["candles"][-1]["close"] == signal.close
     assert payload["candles"][-1]["ema9"] == round(setup.ema15.ema9, 4)
     assert payload["candles"][-1]["ema20"] == round(setup.ema15.ema20, 4)
@@ -58,7 +58,7 @@ def test_chart_links_encode_symbols():
     assert setup is not None
     payload = setup.to_dict()
     assert payload["chartink_url"] == "https://chartink.com/stocks/m%26m.html"
-    assert payload["nse_chart_url"] == "https://charting.nseindia.in/?symbol=M%26M"
+    assert payload["nse_chart_url"] == "https://charting.nseindia.in/?symbol=M%26M-EQ&interval=15"
 
 
 def test_risk_plan_uses_one_and_a_half_and_two_and_a_half_r():
