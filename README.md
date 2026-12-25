@@ -32,7 +32,7 @@ Yahoo adds a flat 15:30 print after the cash session. The scanner drops that bar
 uv sync
 uv run scanner ema RELIANCE
 uv run scanner scan --limit 5
-uv run scanner scan --output output/latest.json
+uv run scanner scan --output web/latest.json
 ```
 
 ## Market-hours scan on GitHub
@@ -43,6 +43,13 @@ The website can stay on Vercel. The scan itself runs in this public GitHub repos
 
 Scheduled workflows run only from the default branch. In a public repository, GitHub turns the schedule off after 60 days with no repository activity.
 
-## Next
+## Website on Vercel
 
-Scan results are written to `output/latest.json`. A hosted database and the Vercel website come after this scanner is running on GitHub.
+After each scan, GitHub Actions writes `web/latest.json` and commits that file to `main`. The Vercel site serves the `web` folder and reads `latest.json`, so an open page picks up the new result within about 30 seconds of the next deployment.
+
+1. Open [https://vercel.com/new](https://vercel.com/new) and sign in with GitHub.
+2. Import `aalok30/test_stock`.
+3. Leave the root directory as the repository root. `vercel.json` serves the `web` folder and skips a Python build.
+4. Deploy. The public page is the `*.vercel.app` URL Vercel gives you.
+
+The site shows the last scan time, whether the market is open, and any setup with score, entry, stop, targets, and risk-reward.
