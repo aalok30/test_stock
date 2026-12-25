@@ -52,4 +52,4 @@ After each scan, GitHub Actions writes `web/latest.json` and commits that file t
 3. Leave the root directory as the repository root. `vercel.json` serves the `web` folder and skips a Python build.
 4. Deploy. The public page is the `*.vercel.app` URL Vercel gives you.
 
-The site shows the last scan time, whether the market is open, and any setup with score, entry, stop, targets, and risk-reward.
+The site shows the last scan time, whether the market is open, and any setup with score, entry, stop, targets, and risk-reward. Each card also draws the recent 15-minute candles, EMA 9, EMA 20, the prior 20-candle high, and the entry, stop, and targets. The same stock opens on the free [Chartink](https://chartink.com) chart and on [NSE Technical Charting](https://charting.nseindia.in/).
