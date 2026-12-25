@@ -8,7 +8,7 @@ from datetime import datetime
 from urllib.parse import quote
 
 from .ema import ema_series
-from .models import Candle
+from .models import Candle, nse_chart_url
 from .scan import chart_slice
 from .universe import Stock
 from .yahoo import CandleFetchError, YahooCandles
@@ -55,7 +55,6 @@ class PullbackSetup:
                     "ema20": None if ema20 is None else round(ema20, 4),
                 }
             )
-        symbol = quote(self.symbol, safe="")
         return {
             "symbol": self.symbol,
             "name": self.name,
@@ -71,7 +70,7 @@ class PullbackSetup:
             "ema20": round(hit.ema20, 2),
             "candles": candles,
             "chartink_url": "https://chartink.com/stocks/" + quote(self.symbol.lower(), safe="") + ".html",
-            "nse_chart_url": f"https://charting.nseindia.in/?symbol={symbol}",
+            "nse_chart_url": nse_chart_url(self.symbol, hit.timeframe),
         }
 
 

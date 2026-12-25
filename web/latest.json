@@ -507,7 +507,7 @@
           }
         ],
         "chartink_url": "https://chartink.com/stocks/yesbank.html",
-        "nse_chart_url": "https://charting.nseindia.in/?symbol=YESBANK"
+        "nse_chart_url": "https://charting.nseindia.in/?symbol=YESBANK-EQ&interval=60"
       },
       {
         "symbol": "LAURUSLABS",
@@ -1005,7 +1005,7 @@
           }
         ],
         "chartink_url": "https://chartink.com/stocks/lauruslabs.html",
-        "nse_chart_url": "https://charting.nseindia.in/?symbol=LAURUSLABS"
+        "nse_chart_url": "https://charting.nseindia.in/?symbol=LAURUSLABS-EQ&interval=60"
       },
       {
         "symbol": "AUBANK",
@@ -1503,7 +1503,7 @@
           }
         ],
         "chartink_url": "https://chartink.com/stocks/aubank.html",
-        "nse_chart_url": "https://charting.nseindia.in/?symbol=AUBANK"
+        "nse_chart_url": "https://charting.nseindia.in/?symbol=AUBANK-EQ&interval=15"
       },
       {
         "symbol": "GMRAIRPORT",
@@ -2001,7 +2001,7 @@
           }
         ],
         "chartink_url": "https://chartink.com/stocks/gmrairport.html",
-        "nse_chart_url": "https://charting.nseindia.in/?symbol=GMRAIRPORT"
+        "nse_chart_url": "https://charting.nseindia.in/?symbol=GMRAIRPORT-EQ&interval=60"
       },
       {
         "symbol": "CHOLAFIN",
@@ -2499,7 +2499,7 @@
           }
         ],
         "chartink_url": "https://chartink.com/stocks/cholafin.html",
-        "nse_chart_url": "https://charting.nseindia.in/?symbol=CHOLAFIN"
+        "nse_chart_url": "https://charting.nseindia.in/?symbol=CHOLAFIN-EQ&interval=15"
       },
       {
         "symbol": "ADANIGREEN",
@@ -2997,7 +2997,7 @@
           }
         ],
         "chartink_url": "https://chartink.com/stocks/adanigreen.html",
-        "nse_chart_url": "https://charting.nseindia.in/?symbol=ADANIGREEN"
+        "nse_chart_url": "https://charting.nseindia.in/?symbol=ADANIGREEN-EQ&interval=15"
       },
       {
         "symbol": "TATACOMM",
@@ -3495,7 +3495,7 @@
           }
         ],
         "chartink_url": "https://chartink.com/stocks/tatacomm.html",
-        "nse_chart_url": "https://charting.nseindia.in/?symbol=TATACOMM"
+        "nse_chart_url": "https://charting.nseindia.in/?symbol=TATACOMM-EQ&interval=15"
       },
       {
         "symbol": "MFSL",
@@ -3993,7 +3993,7 @@
           }
         ],
         "chartink_url": "https://chartink.com/stocks/mfsl.html",
-        "nse_chart_url": "https://charting.nseindia.in/?symbol=MFSL"
+        "nse_chart_url": "https://charting.nseindia.in/?symbol=MFSL-EQ&interval=15"
       },
       {
         "symbol": "LICHSGFIN",
@@ -4491,7 +4491,7 @@
           }
         ],
         "chartink_url": "https://chartink.com/stocks/lichsgfin.html",
-        "nse_chart_url": "https://charting.nseindia.in/?symbol=LICHSGFIN"
+        "nse_chart_url": "https://charting.nseindia.in/?symbol=LICHSGFIN-EQ&interval=15"
       },
       {
         "symbol": "ABB",
@@ -4989,7 +4989,7 @@
           }
         ],
         "chartink_url": "https://chartink.com/stocks/abb.html",
-        "nse_chart_url": "https://charting.nseindia.in/?symbol=ABB"
+        "nse_chart_url": "https://charting.nseindia.in/?symbol=ABB-EQ&interval=60"
       },
       {
         "symbol": "ICICIAMC",
@@ -5487,7 +5487,7 @@
           }
         ],
         "chartink_url": "https://chartink.com/stocks/iciciamc.html",
-        "nse_chart_url": "https://charting.nseindia.in/?symbol=ICICIAMC"
+        "nse_chart_url": "https://charting.nseindia.in/?symbol=ICICIAMC-EQ&interval=60"
       }
     ]
   }

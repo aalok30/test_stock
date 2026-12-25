@@ -4,6 +4,16 @@ from dataclasses import asdict, dataclass
 from datetime import datetime
 from urllib.parse import quote
 
+# NSE Technical Charting loads cash bars only for the equity ticker, such as YESBANK-EQ.
+# A bare symbol opens the chart and then returns no candles.
+_NSE_INTERVAL = {"15m": "15", "1h": "60"}
+
+
+def nse_chart_url(symbol: str, timeframe: str) -> str:
+    interval = _NSE_INTERVAL[timeframe]
+    chart_symbol = quote(f"{symbol}-EQ", safe="")
+    return f"https://charting.nseindia.in/?symbol={chart_symbol}&interval={interval}"
+
 
 @dataclass(frozen=True)
 class Candle:
@@ -89,9 +99,8 @@ class Setup:
                     "ema20": None if ema20 is None else round(ema20, 4),
                 }
             )
-        symbol = quote(self.symbol, safe="")
         payload["chartink_url"] = (
             "https://chartink.com/stocks/" + quote(self.symbol.lower(), safe="") + ".html"
         )
-        payload["nse_chart_url"] = f"https://charting.nseindia.in/?symbol={symbol}"
+        payload["nse_chart_url"] = nse_chart_url(self.symbol, "15m")
         return payload

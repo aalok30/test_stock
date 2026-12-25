@@ -1,6 +1,7 @@
 from datetime import timedelta
 
-from bullish_scanner.pullback import detect_pullback
+from bullish_scanner.models import nse_chart_url
+from bullish_scanner.pullback import PullbackSetup, detect_pullback
 from bullish_scanner.universe import load_universe
 from tests.helpers import SESSION_START, candle, rising_series
 
@@ -80,3 +81,12 @@ def test_downtrend_is_not_an_upside_pullback_breakout():
         price = close
     hit = detect_pullback(candles + falling, "1h", recent_bars=16, pullback_max=8, min_thrust=0.018)
     assert hit is None
+
+
+def test_pullback_nse_chart_opens_the_equity_symbol_on_the_setup_timeframe():
+    candles = _pullback_breakout_series()
+    hit = detect_pullback(candles, "1h", recent_bars=16, pullback_max=8, min_thrust=0.018)
+    assert hit is not None
+    setup = PullbackSetup("YESBANK", "Yes Bank Ltd.", hit)
+    assert setup.to_dict()["nse_chart_url"] == "https://charting.nseindia.in/?symbol=YESBANK-EQ&interval=60"
+    assert nse_chart_url("M&M", "15m") == "https://charting.nseindia.in/?symbol=M%26M-EQ&interval=15"
