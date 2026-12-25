@@ -1,0 +1,8 @@
+.venv
+.github
+bullish_scanner
+data
+tests
+pyproject.toml
+uv.lock
+README.md

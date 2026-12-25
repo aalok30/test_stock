@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NSE Bullish Momentum Scanner</title>
+  <style>
+    :root {
+      --bg: #07110c;
+      --panel: #102018;
+      --line: #234232;
+      --text: #e7f6ec;
+      --muted: #9bb5a6;
+      --green: #3ddc84;
+      --gold: #f0c14a;
+      --red: #ff7b72;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", sans-serif;
+      background: radial-gradient(circle at top, #143222, var(--bg) 42%);
+      color: var(--text);
+    }
+    main { max-width: 1100px; margin: 0 auto; padding: 28px 18px 48px; }
+    h1 { margin: 0 0 6px; font-size: 1.8rem; }
+    .sub { color: var(--muted); margin: 0 0 22px; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 12px;
+      margin-bottom: 22px;
+    }
+    .stat, .card, .empty {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 14px;
+    }
+    .stat { padding: 14px 16px; }
+    .stat span { display: block; color: var(--muted); font-size: 0.82rem; }
+    .stat strong { font-size: 1.15rem; }
+    .card { padding: 16px; margin-bottom: 12px; }
+    .row { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+    .symbol { font-size: 1.25rem; font-weight: 700; }
+    .label { color: var(--green); font-weight: 600; }
+    .levels {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
+      gap: 8px;
+      margin-top: 12px;
+    }
+    .levels div { background: #0b1812; border-radius: 10px; padding: 8px 10px; }
+    .levels span { display: block; color: var(--muted); font-size: 0.75rem; }
+    .empty { padding: 22px; color: var(--muted); }
+    .note { color: var(--muted); font-size: 0.9rem; margin-top: 22px; }
+    .error { color: var(--red); }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>NSE Bullish Momentum Scanner</h1>
+    <p class="sub">Nifty 50 cash stocks. 15-minute signal, 1-hour EMA 9 and EMA 20 confirmation. The page refreshes every 30 seconds.</p>
+    <section class="stats">
+      <div class="stat"><span>Last scan</span><strong id="as-of">Loading…</strong></div>
+      <div class="stat"><span>Market</span><strong id="market">—</strong></div>
+      <div class="stat"><span>Stocks scanned</span><strong id="scanned">—</strong></div>
+      <div class="stat"><span>Setups</span><strong id="count">—</strong></div>
+    </section>
+    <section id="results"></section>
+    <p class="note">This page shows scanner results only. It does not place orders and it is not investment advice.</p>
+  </main>
+  <script>
+    const results = document.getElementById("results");
+
+    function formatTime(value) {
+      if (!value) return "—";
+      const date = new Date(value);
+      if (Number.isNaN(date.getTime())) return value;
+      return date.toLocaleString("en-IN", { timeZone: "Asia/Kolkata", hour12: false }) + " IST";
+    }
+
+    function money(value) {
+      return Number(value).toFixed(2);
+    }
+
+    function render(data) {
+      document.getElementById("as-of").textContent = formatTime(data.as_of);
+      document.getElementById("market").textContent = data.market_open ? "Open" : (data.trading_day ? "Closed for now" : "Closed today");
+      document.getElementById("scanned").textContent = data.scanned ?? "—";
+      const setups = data.setups || [];
+      document.getElementById("count").textContent = String(setups.length);
+      if (!setups.length) {
+        results.innerHTML = '<div class="empty">No bullish momentum setup passed every rule on the latest completed candles.</div>';
+        return;
+      }
+      results.innerHTML = setups.map((setup) => {
+        const risk = setup.risk || {};
+        return `<article class="card">
+          <div class="row">
+            <div>
+              <div class="symbol">${setup.symbol}</div>
+              <div class="sub">${setup.name || ""}</div>
+            </div>
+            <div class="label">${setup.score} · ${setup.label}</div>
+          </div>
+          <div class="levels">
+            <div><span>Entry</span><strong>${money(risk.entry)}</strong></div>
+            <div><span>Stop</span><strong>${money(risk.stop)}</strong></div>
+            <div><span>Target 1</span><strong>${money(risk.target1)}</strong></div>
+            <div><span>Target 2</span><strong>${money(risk.target2)}</strong></div>
+            <div><span>R:R</span><strong>${risk.rr_target1} / ${risk.rr_target2}</strong></div>
+            <div><span>Candle</span><strong>${formatTime(setup.candle_time)}</strong></div>
+          </div>
+        </article>`;
+      }).join("");
+    }
+
+    async function load() {
+      try {
+        const response = await fetch("latest.json?ts=" + Date.now(), { cache: "no-store" });
+        if (!response.ok) throw new Error("Scan result is not available yet.");
+        render(await response.json());
+      } catch (error) {
+        results.innerHTML = '<div class="empty error">' + error.message + "</div>";
+      }
+    }
+
+    load();
+    setInterval(load, 30000);
+  </script>
+</body>
+</html>

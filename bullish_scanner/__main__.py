@@ -6,7 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .ema import latest_ema
-from .hours import IST, is_trading_day, now_ist
+from .hours import IST, is_session_time, is_trading_day, now_ist
 from .scan import scan_universe
 from .universe import load_universe
 from .yahoo import YahooCandles
@@ -70,6 +70,8 @@ def cmd_scan(universe: str, now: datetime, limit: int | None, output: Path | Non
         payload = {
             "as_of": now.isoformat(),
             "universe": universe,
+            "trading_day": is_trading_day(now.date()),
+            "market_open": is_session_time(now),
             "scanned": result.scanned,
             "failed": list(result.failed),
             "setups": [setup.to_dict() for setup in result.setups],

@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import os
+import subprocess
 import time
 from datetime import datetime, timedelta
 from pathlib import Path
@@ -30,16 +32,35 @@ def next_scan_time(now: datetime) -> datetime:
     return close + timedelta(seconds=20)
 
 
-def run_session(output: Path = Path("output/latest.json")) -> int:
+def publish_scan(output: Path) -> None:
+    """Commit the latest scan so the Vercel page can show it during the session."""
+    if os.environ.get("GITHUB_ACTIONS") != "true" or not output.exists():
+        return
+    subprocess.run(["git", "add", str(output)], check=True)
+    unchanged = subprocess.run(["git", "diff", "--cached", "--quiet"]).returncode == 0
+    if unchanged:
+        return
+    subprocess.run(["git", "commit", "-m", "Update latest scan result"], check=True)
+    subprocess.run(["git", "pull", "--rebase", "origin", "main"], check=True)
+    subprocess.run(["git", "push", "origin", "HEAD:main"], check=True)
+
+
+def scan_and_publish(now: datetime, output: Path) -> None:
+    cmd_scan("nifty50", now, None, output)
+    publish_scan(output)
+
+
+def run_session(output: Path = Path("web/latest.json")) -> int:
     now = now_ist()
     if not is_trading_day(now.date()):
-        print(f"{now.date().isoformat()} is not an NSE trading day.")
+        print(f"{now.date().isoformat()} is not an NSE trading day. Writing the latest completed scan.")
+        scan_and_publish(now, output)
         return 0
 
     stop = session_stop(now)
     print(f"Session scan until {stop.isoformat()}")
     # Scan immediately if a candle has already completed, then wait for the next close.
-    cmd_scan("nifty50", now, None, output)
+    scan_and_publish(now, output)
 
     while True:
         now = now_ist()
@@ -55,7 +76,7 @@ def run_session(output: Path = Path("output/latest.json")) -> int:
         sleep_for = max(0.0, (wake - now).total_seconds())
         print(f"Next scan at {wake.isoformat()}")
         time.sleep(sleep_for)
-        cmd_scan("nifty50", now_ist(), None, output)
+        scan_and_publish(now_ist(), output)
 
 
 def main() -> int:
