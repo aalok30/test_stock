@@ -54,6 +54,16 @@
     .empty { padding: 22px; color: var(--muted); }
     .note { color: var(--muted); font-size: 0.9rem; margin-top: 22px; }
     .error { color: var(--red); }
+    .banner {
+      background: #2a2412;
+      border: 1px solid #6d5a22;
+      color: #f0c14a;
+      border-radius: 14px;
+      padding: 12px 14px;
+      margin-bottom: 16px;
+    }
+    .meta { color: var(--muted); margin-top: 10px; font-size: 0.9rem; }
+    a { color: var(--green); }
   </style>
 </head>
 <body>
@@ -66,11 +76,13 @@
       <div class="stat"><span>Stocks scanned</span><strong id="scanned">—</strong></div>
       <div class="stat"><span>Setups</span><strong id="count">—</strong></div>
     </section>
+    <section id="banner"></section>
     <section id="results"></section>
     <p class="note">This page shows scanner results only. It does not place orders and it is not investment advice.</p>
   </main>
   <script>
     const results = document.getElementById("results");
+    const banner = document.getElementById("banner");
 
     function formatTime(value) {
       if (!value) return "—";
@@ -89,12 +101,16 @@
       document.getElementById("scanned").textContent = data.scanned ?? "—";
       const setups = data.setups || [];
       document.getElementById("count").textContent = String(setups.length);
+      banner.innerHTML = data.preview ? `<div class="banner">${data.preview_note || "Preview cards from recent charts."}</div>` : "";
       if (!setups.length) {
         results.innerHTML = '<div class="empty">No bullish momentum setup passed every rule on the latest completed candles.</div>';
         return;
       }
       results.innerHTML = setups.map((setup) => {
         const risk = setup.risk || {};
+        const ema15 = setup.ema15 || {};
+        const ema60 = setup.ema60 || {};
+        const chart = setup.chart ? `<a href="${setup.chart}" target="_blank" rel="noreferrer">Open chart</a>` : "";
         return `<article class="card">
           <div class="row">
             <div>
@@ -110,7 +126,12 @@
             <div><span>Target 2</span><strong>${money(risk.target2)}</strong></div>
             <div><span>R:R</span><strong>${risk.rr_target1} / ${risk.rr_target2}</strong></div>
             <div><span>Candle</span><strong>${formatTime(setup.candle_time)}</strong></div>
+            <div><span>15m EMA 9 / 20</span><strong>${money(ema15.ema9)} / ${money(ema15.ema20)}</strong></div>
+            <div><span>1h EMA 9 / 20</span><strong>${money(ema60.ema9)} / ${money(ema60.ema20)}</strong></div>
+            <div><span>Volume</span><strong>${Number(setup.volume_ratio || 0).toFixed(2)}x</strong></div>
+            <div><span>Body</span><strong>${Math.round((setup.body_pct || 0) * 100)}%</strong></div>
           </div>
+          <div class="meta">${chart}</div>
         </article>`;
       }).join("");
     }

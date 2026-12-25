@@ -1,9 +1,176 @@
 {
-  "as_of": "2026-12-25T23:01:53.148237+05:30",
+  "as_of": "2026-12-25T23:24:08.874547+05:30",
   "universe": "nifty50",
   "trading_day": false,
   "market_open": false,
+  "preview": true,
+  "preview_note": "Market is closed. These 4 cards are real setups from 23 December 2026 charts, shown so the market-hours layout is visible.",
   "scanned": 50,
   "failed": [],
-  "setups": []
+  "setups": [
+    {
+      "symbol": "HINDUNILVR",
+      "name": "Hindustan Unilever Ltd.",
+      "candle_time": "2026-12-23T15:15:00+05:30",
+      "score": 98,
+      "label": "Very Strong Bullish",
+      "reasons": [
+        "15-minute EMA 9 is above EMA 20",
+        "15-minute close is above both EMAs",
+        "1-hour EMA 9 is above EMA 20",
+        "1-hour close is above EMA 20",
+        "body strength 98%",
+        "upper wick 2%",
+        "volume 4.50x average",
+        "close broke recent resistance"
+      ],
+      "risk": {
+        "entry": 2179.5,
+        "stop": 2164.08,
+        "target1": 2202.63,
+        "target2": 2218.05,
+        "risk": 15.42,
+        "rr_target1": 1.5,
+        "rr_target2": 2.5
+      },
+      "ema15": {
+        "ema9": 2170.0893582691783,
+        "ema20": 2164.0845649031894,
+        "close": 2179.5
+      },
+      "ema60": {
+        "ema9": 2164.394638363517,
+        "ema20": 2161.7680839819745,
+        "close": 2179.5
+      },
+      "volume_ratio": 4.496991729121256,
+      "body_pct": 0.9848339128504846,
+      "upper_wick_pct": 0.015166087149515424,
+      "preview": true,
+      "chart": "https://finance.yahoo.com/chart/HINDUNILVR.NS"
+    },
+    {
+      "symbol": "ITC",
+      "name": "ITC Ltd.",
+      "candle_time": "2026-12-23T14:15:00+05:30",
+      "score": 93,
+      "label": "Very Strong Bullish",
+      "reasons": [
+        "15-minute EMA 9 is above EMA 20",
+        "15-minute close is above both EMAs",
+        "1-hour EMA 9 is above EMA 20",
+        "1-hour close is above EMA 20",
+        "body strength 86%",
+        "upper wick 0%",
+        "volume 3.02x average",
+        "close broke recent resistance"
+      ],
+      "risk": {
+        "entry": 305.55,
+        "stop": 303.26,
+        "target1": 308.99,
+        "target2": 311.28,
+        "risk": 2.29,
+        "rr_target1": 1.5,
+        "rr_target2": 2.5
+      },
+      "ema15": {
+        "ema9": 303.88833448633187,
+        "ema20": 303.2580531283632,
+        "close": 305.54998779296875
+      },
+      "ema60": {
+        "ema9": 302.6348354235094,
+        "ema20": 302.056147754028,
+        "close": 302.6000061035156
+      },
+      "volume_ratio": 3.0174340319872157,
+      "body_pct": 0.8620798518300254,
+      "upper_wick_pct": 0.0,
+      "preview": true,
+      "chart": "https://finance.yahoo.com/chart/ITC.NS"
+    },
+    {
+      "symbol": "CIPLA",
+      "name": "Cipla Ltd.",
+      "candle_time": "2026-12-23T14:15:00+05:30",
+      "score": 84,
+      "label": "Strong Bullish",
+      "reasons": [
+        "15-minute EMA 9 is above EMA 20",
+        "15-minute close is above both EMAs",
+        "1-hour EMA 9 is above EMA 20",
+        "1-hour close is above EMA 20",
+        "body strength 70%",
+        "upper wick 6%",
+        "volume 2.03x average",
+        "close broke recent resistance"
+      ],
+      "risk": {
+        "entry": 1555.8,
+        "stop": 1542.89,
+        "target1": 1575.16,
+        "target2": 1588.08,
+        "risk": 12.91,
+        "rr_target1": 1.5,
+        "rr_target2": 2.5
+      },
+      "ema15": {
+        "ema9": 1548.264304916043,
+        "ema20": 1542.8885716301495,
+        "close": 1555.800048828125
+      },
+      "ema60": {
+        "ema9": 1541.6074892814597,
+        "ema20": 1537.3095603173526,
+        "close": 1555.5999755859375
+      },
+      "volume_ratio": 2.0266152665452584,
+      "body_pct": 0.6981366745744755,
+      "upper_wick_pct": 0.056590736347513645,
+      "preview": true,
+      "chart": "https://finance.yahoo.com/chart/CIPLA.NS"
+    },
+    {
+      "symbol": "POWERGRID",
+      "name": "Power Grid Corporation of India Ltd.",
+      "candle_time": "2026-12-23T09:45:00+05:30",
+      "score": 81,
+      "label": "Strong Bullish",
+      "reasons": [
+        "15-minute EMA 9 is above EMA 20",
+        "15-minute close is above both EMAs",
+        "1-hour EMA 9 is above EMA 20",
+        "1-hour close is above EMA 20",
+        "body strength 88%",
+        "upper wick 12%",
+        "volume 1.72x average",
+        "close broke recent resistance"
+      ],
+      "risk": {
+        "entry": 270.25,
+        "stop": 267.84,
+        "target1": 273.87,
+        "target2": 276.27,
+        "risk": 2.41,
+        "rr_target1": 1.5,
+        "rr_target2": 2.5
+      },
+      "ema15": {
+        "ema9": 268.60125630635656,
+        "ema20": 267.8436921309463,
+        "close": 270.25
+      },
+      "ema60": {
+        "ema9": 267.7947886132195,
+        "ema20": 267.1624786425454,
+        "close": 269.45001220703125
+      },
+      "volume_ratio": 1.719158189981908,
+      "body_pct": 0.8823466053925968,
+      "upper_wick_pct": 0.11765339460740315,
+      "preview": true,
+      "chart": "https://finance.yahoo.com/chart/POWERGRID.NS"
+    }
+  ]
 }
