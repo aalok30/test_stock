@@ -134,15 +134,17 @@
 <body>
   <main>
     <h1>NSE Bullish Momentum Scanner</h1>
-    <p class="sub">Nifty 50 momentum setups, plus Nifty 200 stocks that pulled back on the upside and then broke out. The page refreshes every 30 seconds.</p>
+    <p class="sub">Nifty 50 momentum setups, Nifty 200 upside pullback breakouts, and NSE stocks that pulled back to the 9 EMA after a burst of buying. The page refreshes every 30 seconds.</p>
     <section class="stats">
       <div class="stat"><span>Last scan</span><strong id="as-of">Loading…</strong></div>
       <div class="stat"><span>Market</span><strong id="market">—</strong></div>
       <div class="stat"><span>Stocks scanned</span><strong id="scanned">—</strong></div>
       <div class="stat"><span>Setups</span><strong id="count">—</strong></div>
       <div class="stat"><span>Pullback breakouts</span><strong id="pullback-count">—</strong></div>
+      <div class="stat"><span>9 EMA pullbacks</span><strong id="ema9-count">—</strong></div>
     </section>
     <section id="banner"></section>
+    <section id="ema9"></section>
     <section id="pullbacks"></section>
     <section id="results"></section>
     <p class="note">This page shows scanner results only. It does not place orders and it is not investment advice. Chartink and NSE Technical Charting open the same stock on those free sites. The scanner levels are drawn on this page.</p>
@@ -150,6 +152,7 @@
   <script>
     const results = document.getElementById("results");
     const pullbacks = document.getElementById("pullbacks");
+    const ema9 = document.getElementById("ema9");
     const banner = document.getElementById("banner");
     let drawnSetups = [];
 
@@ -212,6 +215,62 @@
       ].join("");
     }
 
+    function renderEma9(data, startIndex) {
+      const block = data.ema9_pullback || {};
+      const setups = block.setups || [];
+      document.getElementById("ema9-count").textContent = String(setups.length);
+      if (!setups.length) {
+        ema9.innerHTML = '<h2>Buying momentum and 9 EMA pullback</h2><div class="empty">No valid 9 EMA pullback setup is available on the latest completed candles.</div>';
+        return;
+      }
+      const names = setups.map((setup) => escapeHtml(setup.symbol)).join(", ");
+      ema9.innerHTML = `<h2>Buying momentum and 9 EMA pullback</h2>
+        <p class="sub">These NSE stocks showed a burst of buying, pulled back toward the 9 EMA, and then drew buyers again. A stock is listed only when those conditions line up. Ranked by setup quality. Names: ${names}.</p>
+        ${setups.map((setup, offset) => {
+          const index = startIndex + offset;
+          const risk = setup.risk || {};
+          const reasons = (setup.reasons || []).map((reason) => `<li>${escapeHtml(reason)}</li>`).join("");
+          return `<article class="card">
+            <div class="row">
+              <div>
+                <div class="symbol">${escapeHtml(setup.symbol)}</div>
+                <div class="sub">${escapeHtml(setup.name || "")}</div>
+              </div>
+              <div class="label">${escapeHtml(setup.score)} · 15m</div>
+            </div>
+            <div class="levels">
+              <div><span>Entry</span><strong>${money(risk.entry)}</strong></div>
+              <div><span>Stop</span><strong>${money(risk.stop)}</strong></div>
+              <div><span>Target 1</span><strong>${money(risk.target1)}</strong></div>
+              <div><span>Target 2</span><strong>${money(risk.target2)}</strong></div>
+              <div><span>R:R</span><strong>${escapeHtml(risk.rr_target1)} / ${escapeHtml(risk.rr_target2)}</strong></div>
+              <div><span>Pullback low</span><strong>${money(setup.pullback_low)}</strong></div>
+              <div><span>EMA 9 / 20</span><strong>${money(setup.ema9)} / ${money(setup.ema20)}</strong></div>
+              <div><span>Impulse</span><strong>${money(setup.thrust_pct)}%</strong></div>
+            </div>
+            <div class="chart-wrap">
+              <h2>15-minute chart with the 9 EMA pullback</h2>
+              <canvas class="chart" data-index="${index}" aria-label="${escapeHtml(setup.symbol)} 9 EMA pullback chart"></canvas>
+              <div class="legend">
+                <span><i style="background:#6ec8ff"></i>EMA 9</span>
+                <span><i style="background:#c9a0ff"></i>EMA 20</span>
+                <span><i style="background:#ff7b72"></i>Pullback low / stop</span>
+                <span><i style="background:#f0c14a"></i>Entry</span>
+                <span><i style="background:#7ddea2"></i>Target 1</span>
+                <span><i style="background:#3ddc84"></i>Target 2</span>
+              </div>
+            </div>
+            <ul class="assumptions">
+              <li>Entry is the latest completed 15-minute close at ${money(risk.entry)}.</li>
+              <li>Stop is ${money(risk.stop)}, below the pullback low that tagged the 9 EMA.</li>
+              <li>Target 1 is 1.5R at ${money(risk.target1)}. Target 2 is 2.5R at ${money(risk.target2)}.</li>
+            </ul>
+            ${reasons ? `<ul class="assumptions">${reasons}</ul>` : ""}
+            <div class="links">${chartLinks(setup)}</div>
+          </article>`;
+        }).join("")}`;
+    }
+
     function renderPullbacks(data, startIndex) {
       const block = data.pullback || {};
       const setups = block.setups || [];
@@ -268,9 +327,11 @@
       document.getElementById("scanned").textContent = data.scanned ?? "—";
       const setups = data.setups || [];
       const pullbackSetups = (data.pullback && data.pullback.setups) || [];
-      drawnSetups = setups.concat(pullbackSetups);
+      const ema9Setups = (data.ema9_pullback && data.ema9_pullback.setups) || [];
+      drawnSetups = setups.concat(pullbackSetups, ema9Setups);
       document.getElementById("count").textContent = String(setups.length);
       banner.innerHTML = data.preview ? `<div class="banner">${escapeHtml(data.preview_note || "Preview cards from recent charts.")}</div>` : "";
+      renderEma9(data, setups.length + pullbackSetups.length);
       renderPullbacks(data, setups.length);
       if (!setups.length) {
         results.innerHTML = '<div class="empty">No bullish momentum setup passed every rule on the latest completed candles.</div>';
@@ -440,7 +501,13 @@
       line(candles.map((bar) => bar.ema9), "#6ec8ff");
       line(candles.map((bar) => bar.ema20), "#c9a0ff");
 
-      const marks = (setup.pullback_low != null ? [
+      const marks = (setup.risk && setup.pullback_low != null ? [
+        [setup.pullback_low, "#ff7b72", "Pullback"],
+        [setup.risk.stop, "#ff7b72", "Stop"],
+        [setup.risk.entry, "#f0c14a", "Entry"],
+        [setup.risk.target1, "#7ddea2", "T1"],
+        [setup.risk.target2, "#3ddc84", "T2"],
+      ] : setup.pullback_low != null ? [
         [setup.pullback_low, "#ff7b72", "Pullback"],
         [setup.breakout_close, "#f0c14a", "Breakout"],
       ] : [
@@ -475,8 +542,9 @@
       });
 
       let signalIndex = candles.length - 1;
-      if (setup.breakout_time) {
-        const found = candles.findIndex((bar) => bar.ts === setup.breakout_time);
+      const markerTime = setup.confirm_time || setup.breakout_time;
+      if (markerTime) {
+        const found = candles.findIndex((bar) => bar.ts === markerTime);
         if (found >= 0) signalIndex = found;
       }
       const signalX = pad.left + slot * signalIndex + slot / 2;
@@ -495,7 +563,7 @@
       ctx.textAlign = "left";
       ctx.fillText(clock(first.ts), pad.left, height - 4);
       ctx.textAlign = "right";
-      ctx.fillText(clock(candles[signalIndex].ts) + (setup.breakout_time ? " breakout" : " signal"), width - pad.right, height - 4);
+        ctx.fillText(clock(candles[signalIndex].ts) + (setup.confirm_time ? " buyers return" : setup.breakout_time ? " breakout" : " signal"), width - pad.right, height - 4);
     }
 
     async function load() {

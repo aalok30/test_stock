@@ -19,7 +19,7 @@ class Stock:
 
 
 def load_universe(name: str = "nifty50", path: Path | None = None) -> list[Stock]:
-    if path is None and name not in {"nifty50", "nifty200"}:
+    if path is None and name not in {"nifty50", "nifty200", "nse_eq"}:
         raise ValueError(f"Unknown universe: {name}")
     csv_path = path or DATA_DIR / f"{name}.csv"
     stocks: list[Stock] = []
