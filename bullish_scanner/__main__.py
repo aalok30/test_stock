@@ -6,6 +6,7 @@ from datetime import datetime
 from pathlib import Path
 
 from .ema import latest_ema
+from .ema9_pullback import scan_ema9_pullbacks
 from .hours import IST, is_session_time, is_trading_day, now_ist
 from .pullback import scan_pullbacks
 from .scan import scan_universe
@@ -54,6 +55,7 @@ def cmd_scan(universe: str, now: datetime, limit: int | None, output: Path | Non
         print(f"{now.date().isoformat()} is not an NSE trading day. Scanning the latest completed candles.")
     result = scan_universe(stocks, now)
     pullbacks = scan_pullbacks(load_universe("nifty200"), now)
+    ema9_pullbacks = scan_ema9_pullbacks(load_universe("nse_eq"), now)
     print(f"Scanned {result.scanned} stocks at {now.isoformat()}")
     if result.failed:
         print("Data failed: " + ", ".join(result.failed))
@@ -78,6 +80,20 @@ def cmd_scan(universe: str, now: datetime, limit: int | None, output: Path | Non
             f"pullback {hit.pullback_low:.2f}  breakout {hit.breakout_close:.2f}  "
             f"thrust {hit.thrust_pct:.2f}%  last {hit.last_close:.2f}"
         )
+    print(f"9 EMA pullbacks: {len(ema9_pullbacks.setups)} of {ema9_pullbacks.scanned}")
+    if ema9_pullbacks.failed:
+        print("9 EMA data failed: " + ", ".join(ema9_pullbacks.failed))
+    if not ema9_pullbacks.setups:
+        print("No valid 9 EMA pullback setup is available.")
+    for setup in ema9_pullbacks.setups:
+        hit = setup.hit
+        risk = setup.to_dict()["risk"]
+        print(
+            f"{setup.symbol:12} {hit.score:3} "
+            f"entry {risk['entry']:.2f}  SL {risk['stop']:.2f}  "
+            f"T1 {risk['target1']:.2f}  T2 {risk['target2']:.2f}  "
+            f"R:R {risk['rr_target1']:.1f}/{risk['rr_target2']:.1f}"
+        )
     if output:
         output.parent.mkdir(parents=True, exist_ok=True)
         payload = {
@@ -94,10 +110,16 @@ def cmd_scan(universe: str, now: datetime, limit: int | None, output: Path | Non
                 "failed": list(pullbacks.failed),
                 "setups": [setup.to_dict() for setup in pullbacks.setups],
             },
+            "ema9_pullback": {
+                "universe": "nse_eq",
+                "scanned": ema9_pullbacks.scanned,
+                "failed": list(ema9_pullbacks.failed),
+                "setups": [setup.to_dict() for setup in ema9_pullbacks.setups],
+            },
         }
         output.write_text(json.dumps(payload, indent=2))
         print(f"Wrote {output}")
-    return 0 if not result.failed and not pullbacks.failed else 1
+    return 0 if not result.failed and not pullbacks.failed and not ema9_pullbacks.failed else 1
 
 
 def main(argv: list[str] | None = None) -> int:
