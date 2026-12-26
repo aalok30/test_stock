@@ -87,12 +87,14 @@
       max-width: 100%;
       height: 340px;
     }
+    .tv-chart { width: 100%; height: 460px; }
+    .tv-note { color: var(--muted); font-size: 0.85rem; margin: 0 0 8px; }
     @media (max-width: 640px) {
       main { padding: 18px 12px 36px; }
       h1 { font-size: 1.45rem; }
       .label { text-align: left; }
       canvas.chart { height: 300px; }
-      .links a { width: 100%; text-align: center; }
+      .tv-chart { height: 380px; }
     }
     .legend {
       display: flex;
@@ -117,17 +119,6 @@
       font-size: 0.9rem;
     }
     .assumptions li { margin: 4px 0; }
-    .links { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 12px; }
-    .links a {
-      display: inline-block;
-      padding: 8px 12px;
-      border-radius: 10px;
-      border: 1px solid var(--line);
-      background: #0b1812;
-      text-decoration: none;
-      font-weight: 600;
-    }
-    .meta { color: var(--muted); margin-top: 10px; font-size: 0.9rem; }
     a { color: var(--green); }
   </style>
 </head>
@@ -147,7 +138,7 @@
     <section id="ema9"></section>
     <section id="pullbacks"></section>
     <section id="results"></section>
-    <p class="note">This page shows scanner results only. It does not place orders and it is not investment advice. Chartink and NSE Technical Charting open the same stock on those free sites. The scanner levels are drawn on this page.</p>
+    <p class="note">This page shows scanner results only. It does not place orders and it is not investment advice. Each suggestion opens a TradingView chart on this page, with EMA 9, EMA 20, and volume. TradingView does not allow NSE symbols in that widget, and BSE charts there are end-of-day, so the scanner chart keeps the NSE timeframe and the entry, stop, and target lines.</p>
   </main>
   <script>
     const results = document.getElementById("results");
@@ -201,18 +192,12 @@
       }[char]));
     }
 
-    function chartLink(url, host) {
-      if (typeof url !== "string" || !url.startsWith(host)) return "";
-      return url;
-    }
-
-    function chartLinks(setup) {
-      const chartink = chartLink(setup.chartink_url, "https://chartink.com/stocks/");
-      const nse = chartLink(setup.nse_chart_url, "https://charting.nseindia.in/");
-      return [
-        chartink ? `<a href="${escapeHtml(chartink)}" target="_blank" rel="noreferrer">Open on Chartink</a>` : "",
-        nse ? `<a href="${escapeHtml(nse)}" target="_blank" rel="noreferrer">Open on NSE charting</a>` : "",
-      ].join("");
+    function tradingViewChart(setup, index) {
+      return `<div class="chart-wrap">
+        <h2>TradingView chart with EMA 9, EMA 20, and volume</h2>
+        <p class="tv-note">BSE daily chart, end of day. NSE symbols and intraday BSE candles are not available in the TradingView widget.</p>
+        <div class="tv-chart" id="tv-chart-${index}" data-symbol="${escapeHtml(setup.symbol)}"></div>
+      </div>`;
     }
 
     function renderEma9(data, startIndex) {
@@ -266,7 +251,7 @@
               <li>Target 1 is 1.5R at ${money(risk.target1)}. Target 2 is 2.5R at ${money(risk.target2)}.</li>
             </ul>
             ${reasons ? `<ul class="assumptions">${reasons}</ul>` : ""}
-            <div class="links">${chartLinks(setup)}</div>
+            ${tradingViewChart(setup, index)}
           </article>`;
         }).join("")}`;
     }
@@ -316,7 +301,7 @@
               <li>The breakout candle closed at ${money(setup.breakout_close)} on ${shortTime(setup.breakout_time)}.</li>
               <li>The move from the pullback low is ${money(setup.thrust_pct)}%. Last close is ${money(setup.last_close)}, still above EMA 9 and EMA 20.</li>
             </ul>
-            <div class="links">${chartLinks(setup)}</div>
+            ${tradingViewChart(setup, index)}
           </article>`;
         }).join("")}`;
     }
@@ -336,6 +321,7 @@
       if (!setups.length) {
         results.innerHTML = '<div class="empty">No bullish momentum setup passed every rule on the latest completed candles.</div>';
         drawCharts();
+        mountTradingCharts();
         return;
       }
       results.innerHTML = setups.map((setup, index) => {
@@ -343,7 +329,6 @@
         const ema15 = setup.ema15 || {};
         const ema60 = setup.ema60 || {};
         const reasons = (setup.reasons || []).map((reason) => `<li>${escapeHtml(reason)}</li>`).join("");
-        const links = chartLinks(setup);
         return `<article class="card">
           <div class="row">
             <div>
@@ -384,11 +369,11 @@
             <li>The signal close broke the prior 20-candle high${setup.resistance != null ? " at " + money(setup.resistance) : ""}.</li>
           </ul>
           ${reasons ? `<ul class="assumptions">${reasons}</ul>` : ""}
-          <div class="links">${links}</div>
-          <div class="meta">Open the same stock on Chartink or NSE Technical Charting. Those free charts do not carry these scanner lines; the levels are drawn on this page.</div>
+          ${tradingViewChart(setup, index)}
         </article>`;
       }).join("");
       drawCharts();
+      mountTradingCharts();
     }
 
     function drawCharts() {
@@ -566,12 +551,86 @@
         ctx.fillText(clock(candles[signalIndex].ts) + (setup.confirm_time ? " buyers return" : setup.breakout_time ? " breakout" : " signal"), width - pad.right, height - 4);
     }
 
+    let renderedKey = "";
+    let tradingViewLoader = null;
+
+    function scanKey(data) {
+      const symbols = [
+        ...(data.setups || []).map((setup) => "m:" + setup.symbol),
+        ...((data.pullback && data.pullback.setups) || []).map((setup) => "p:" + setup.symbol + ":" + setup.timeframe),
+        ...((data.ema9_pullback && data.ema9_pullback.setups) || []).map((setup) => "e:" + setup.symbol),
+      ].join("|");
+      return (data.as_of || "") + "|" + symbols;
+    }
+
+    function loadTradingView() {
+      if (window.TradingView) return Promise.resolve();
+      if (tradingViewLoader) return tradingViewLoader;
+      tradingViewLoader = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "https://s3.tradingview.com/tv.js";
+        script.onload = () => resolve();
+        script.onerror = () => reject(new Error("TradingView chart script failed to load."));
+        document.head.appendChild(script);
+      });
+      return tradingViewLoader;
+    }
+
+    function mountTradingCharts() {
+      const nodes = [...document.querySelectorAll(".tv-chart")];
+      if (!nodes.length) return;
+      loadTradingView().then(() => {
+        nodes.forEach((node) => {
+          if (node.dataset.mounted === "1") return;
+          node.dataset.mounted = "1";
+          new TradingView.widget({
+            autosize: true,
+            symbol: "BSE:" + node.dataset.symbol,
+            interval: "D",
+            timezone: "Asia/Kolkata",
+            theme: "dark",
+            style: "1",
+            locale: "en",
+            toolbar_bg: "#102018",
+            enable_publishing: false,
+            hide_side_toolbar: true,
+            allow_symbol_change: false,
+            hide_volume: false,
+            withdateranges: true,
+            studies: [
+              { id: "MAExp@tv-basicstudies", inputs: { length: 9 } },
+              { id: "MAExp@tv-basicstudies", inputs: { length: 20 } },
+              "Volume@tv-basicstudies",
+            ],
+            studies_overrides: {
+              "moving average exponential.0.plot.color": "#6ec8ff",
+              "moving average exponential.1.plot.color": "#c9a0ff",
+            },
+            container_id: node.id,
+          });
+        });
+      }).catch(() => {
+        nodes.forEach((node) => {
+          node.innerHTML = '<div class="empty">The TradingView chart could not be loaded.</div>';
+        });
+      });
+    }
+
     async function load() {
       try {
         const response = await fetch("latest.json?ts=" + Date.now(), { cache: "no-store" });
         if (!response.ok) throw new Error("Scan result is not available yet.");
-        render(await response.json());
+        const data = await response.json();
+        const key = scanKey(data);
+        if (key === renderedKey) {
+          document.getElementById("as-of").textContent = formatTime(data.as_of);
+          document.getElementById("market").textContent = data.market_open ? "Open" : (data.trading_day ? "Closed for now" : "Closed today");
+          return;
+        }
+        renderedKey = key;
+        render(data);
       } catch (error) {
+        renderedKey = "";
         results.innerHTML = '<div class="empty error">' + error.message + "</div>";
       }
     }
