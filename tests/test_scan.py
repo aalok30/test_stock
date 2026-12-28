@@ -70,3 +70,17 @@ def test_risk_plan_uses_one_and_a_half_and_two_and_a_half_r():
     assert plan.stop == 99
     assert plan.rr_target1 == 1.5
     assert plan.rr_target2 == 2.5
+
+
+def test_parallel_scan_collects_hits_and_failures():
+    from bullish_scanner.scan import scan_parallel
+    from bullish_scanner.yahoo import CandleFetchError
+
+    stocks = [Stock(name, name, "") for name in ("A", "B", "C")]
+
+    def check(stock):
+        if stock.symbol == "B":
+            raise CandleFetchError("down")
+        return stock.symbol if stock.symbol == "A" else None
+
+    assert scan_parallel(stocks, check, workers=3) == (["A"], ["B"])

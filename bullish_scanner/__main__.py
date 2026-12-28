@@ -2,16 +2,20 @@ from __future__ import annotations
 
 import argparse
 import json
+import time
 from datetime import datetime
 from pathlib import Path
 
+from .candles import latest_expected_bar
 from .ema import latest_ema
 from .ema9_pullback import scan_ema9_pullbacks
-from .hours import IST, is_session_time, is_trading_day, now_ist
+from .hours import IST, is_session_time, is_trading_day, load_holidays, now_ist
 from .pullback import scan_pullbacks
 from .scan import scan_universe
 from .universe import load_universe
 from .yahoo import YahooCandles
+
+MAX_FAILURE_SHARE = 0.25
 
 
 def _parse_now(value: str | None) -> datetime:
@@ -53,10 +57,16 @@ def cmd_scan(universe: str, now: datetime, limit: int | None, output: Path | Non
         stocks = stocks[:limit]
     if not is_trading_day(now.date()):
         print(f"{now.date().isoformat()} is not an NSE trading day. Scanning the latest completed candles.")
-    result = scan_universe(stocks, now)
-    pullbacks = scan_pullbacks(load_universe("nifty200"), now)
-    ema9_pullbacks = scan_ema9_pullbacks(load_universe("nse_eq"), now)
-    print(f"Scanned {result.scanned} stocks at {now.isoformat()}")
+    started = time.monotonic()
+    source = YahooCandles()
+    try:
+        result = scan_universe(stocks, now, source)
+        pullbacks = scan_pullbacks(load_universe("nifty200"), now, source)
+        ema9_pullbacks = scan_ema9_pullbacks(load_universe("nse_eq"), now, source)
+    finally:
+        source.close()
+    duration = round(time.monotonic() - started, 1)
+    print(f"Scanned {result.scanned} stocks at {now.isoformat()} in {duration}s")
     if result.failed:
         print("Data failed: " + ", ".join(result.failed))
     if not result.setups:
@@ -94,10 +104,19 @@ def cmd_scan(universe: str, now: datetime, limit: int | None, output: Path | Non
             f"T1 {risk['target1']:.2f}  T2 {risk['target2']:.2f}  "
             f"R:R {risk['rr_target1']:.1f}/{risk['rr_target2']:.1f}"
         )
+    total = result.scanned + pullbacks.scanned + ema9_pullbacks.scanned
+    failures = len(result.failed) + len(pullbacks.failed) + len(ema9_pullbacks.failed)
+    if output and total and failures / total > MAX_FAILURE_SHARE:
+        print(f"{failures} of {total} stocks had no data. Keeping the previous result in {output}.")
+        return 1
     if output:
         output.parent.mkdir(parents=True, exist_ok=True)
+        candle_time = latest_expected_bar(now)
         payload = {
             "as_of": now.isoformat(),
+            "candle_time": candle_time.isoformat() if candle_time else None,
+            "duration_sec": duration,
+            "holidays": sorted(day.isoformat() for day in load_holidays() if day >= now.date()),
             "universe": universe,
             "trading_day": is_trading_day(now.date()),
             "market_open": is_session_time(now),
@@ -117,7 +136,7 @@ def cmd_scan(universe: str, now: datetime, limit: int | None, output: Path | Non
                 "setups": [setup.to_dict() for setup in ema9_pullbacks.setups],
             },
         }
-        output.write_text(json.dumps(payload, indent=2))
+        output.write_text(json.dumps(payload, separators=(",", ":")))
         print(f"Wrote {output}")
     return 0 if not result.failed and not pullbacks.failed and not ema9_pullbacks.failed else 1
 

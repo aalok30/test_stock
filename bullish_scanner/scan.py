@@ -1,9 +1,12 @@
 from __future__ import annotations
 
-import time
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
+from typing import TypeVar
 
+from .candles import is_fresh
 from .detector import inspect_bullish_candle
 from .ema import ema_series, latest_ema
 from .models import Candle, Setup
@@ -22,6 +25,27 @@ class ScanResult:
 
 
 CHART_BARS = 48
+WORKERS = 8
+T = TypeVar("T")
+
+
+def scan_parallel(stocks: list[Stock], check: Callable[[Stock], T | None], workers: int = WORKERS) -> tuple[list[T], list[str]]:
+    """Run `check` for every stock on a small thread pool, keeping input order."""
+
+    def run(stock: Stock) -> tuple[T | None, bool]:
+        try:
+            return check(stock), True
+        except CandleFetchError:
+            return None, False
+
+    if workers <= 1:
+        outcomes = [run(stock) for stock in stocks]
+    else:
+        with ThreadPoolExecutor(max_workers=workers) as pool:
+            outcomes = list(pool.map(run, stocks))
+    hits = [hit for hit, ok in outcomes if ok and hit is not None]
+    failed = [stock.symbol for stock, (_, ok) in zip(stocks, outcomes) if not ok]
+    return hits, failed
 
 
 def chart_slice(candles_15: list[Candle]) -> tuple[tuple[Candle, ...], tuple[float | None, ...], tuple[float | None, ...]]:
@@ -74,25 +98,19 @@ def scan_universe(
     stocks: list[Stock],
     now: datetime,
     client: YahooCandles | None = None,
-    pause_sec: float = 0.15,
+    workers: int = WORKERS,
 ) -> ScanResult:
     source = client or YahooCandles()
-    setups: list[Setup] = []
-    failed: list[str] = []
-    skipped: list[str] = []
-    for index, stock in enumerate(stocks):
-        try:
-            candles_15 = source.completed(stock.yahoo_symbol, "15m", "1mo", now, 15)
-            candles_60 = source.completed(stock.yahoo_symbol, "60m", "3mo", now, 60)
-        except CandleFetchError:
-            failed.append(stock.symbol)
-            continue
-        setup = evaluate_stock(stock, candles_15, candles_60)
-        if setup is None:
-            skipped.append(stock.symbol)
-        else:
-            setups.append(setup)
-        if pause_sec and index < len(stocks) - 1:
-            time.sleep(pause_sec)
+
+    def check(stock: Stock) -> Setup | None:
+        candles_15 = source.completed(stock.yahoo_symbol, "15m", "1mo", now, 15)
+        if not is_fresh(candles_15, now) or not inspect_bullish_candle(candles_15).passed:
+            return None
+        candles_60 = source.completed(stock.yahoo_symbol, "60m", "3mo", now, 60)
+        return evaluate_stock(stock, candles_15, candles_60)
+
+    setups, failed = scan_parallel(stocks, check, workers)
+    found = {setup.symbol for setup in setups} | set(failed)
+    skipped = [stock.symbol for stock in stocks if stock.symbol not in found]
     setups.sort(key=lambda item: item.score, reverse=True)
     return ScanResult(setups=setups, scanned=len(stocks), failed=tuple(failed), skipped=tuple(skipped))
