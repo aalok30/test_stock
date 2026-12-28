@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-import time
 from dataclasses import dataclass
 from datetime import datetime
 from urllib.parse import quote
 
+from .candles import is_fresh
 from .ema import ema_series
 from .models import Candle, nse_chart_url
-from .scan import chart_slice
+from .scan import WORKERS, chart_slice, scan_parallel
 from .universe import Stock
-from .yahoo import CandleFetchError, YahooCandles
+from .yahoo import YahooCandles
 
 MIN_SCORE = 72
 MIN_TURNOVER = 750_000
@@ -149,11 +149,12 @@ def _hour_trend(candles_60: list[Candle]) -> tuple[float, float, float] | None:
     return ema9[-1], ema20[-1], candles_60[-1].close
 
 
-def detect_ema9_pullback(candles: list[Candle], candles_60: list[Candle]) -> Ema9Hit | None:
+def detect_ema9_pullback(candles: list[Candle], candles_60: list[Candle] | None) -> Ema9Hit | None:
     """Return a current 9 EMA pullback only when momentum, support, and renewed buying all line up."""
     if len(candles) < 50 or not _liquid(candles):
         return None
-    hour = _hour_trend(candles_60)
+    # None skips the 1-hour check, so the scanner can screen on 15-minute candles first.
+    hour = (0.0, 0.0, 0.0) if candles_60 is None else _hour_trend(candles_60)
     if hour is None:
         return None
     closes = [candle.close for candle in candles]
@@ -312,36 +313,22 @@ def detect_ema9_pullback(candles: list[Candle], candles_60: list[Candle]) -> Ema
     )
 
 
-def _fetch(source: YahooCandles, symbol: str, interval: str, range_: str, now: datetime, minutes: int) -> list[Candle]:
-    try:
-        return source.completed(symbol, interval, range_, now, minutes)
-    except CandleFetchError:
-        time.sleep(0.4)
-        return source.completed(symbol, interval, range_, now, minutes)
-
-
 def scan_ema9_pullbacks(
     stocks: list[Stock],
     now: datetime,
     client: YahooCandles | None = None,
-    pause_sec: float = 0.04,
+    workers: int = WORKERS,
 ) -> Ema9Scan:
     source = client or YahooCandles()
-    setups: list[Ema9Setup] = []
-    failed: list[str] = []
-    for index, stock in enumerate(stocks):
-        try:
-            candles_15 = _fetch(source, stock.yahoo_symbol, "15m", "5d", now, 15)
-            hit = None
-            if len(candles_15) >= 50 and _liquid(candles_15):
-                candles_60 = _fetch(source, stock.yahoo_symbol, "60m", "1mo", now, 60)
-                hit = detect_ema9_pullback(candles_15, candles_60)
-        except CandleFetchError:
-            failed.append(stock.symbol)
-            continue
-        if hit is not None:
-            setups.append(Ema9Setup(stock.symbol, stock.name, hit))
-        if pause_sec and index < len(stocks) - 1:
-            time.sleep(pause_sec)
+
+    def check(stock: Stock) -> Ema9Setup | None:
+        candles_15 = source.completed(stock.yahoo_symbol, "15m", "5d", now, 15)
+        if not is_fresh(candles_15, now) or detect_ema9_pullback(candles_15, None) is None:
+            return None
+        candles_60 = source.completed(stock.yahoo_symbol, "60m", "1mo", now, 60)
+        hit = detect_ema9_pullback(candles_15, candles_60)
+        return None if hit is None else Ema9Setup(stock.symbol, stock.name, hit)
+
+    setups, failed = scan_parallel(stocks, check, workers)
     setups.sort(key=lambda setup: (setup.hit.score, setup.hit.thrust_pct), reverse=True)
     return Ema9Scan(setups=setups, scanned=len(stocks), failed=tuple(failed))

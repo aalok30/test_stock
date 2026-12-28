@@ -1,82 +1,137 @@
-"""Stay awake through one half of the NSE session and scan completed 15-minute candles."""
+"""Stay awake through the NSE session and scan each completed 15-minute candle."""
 
 from __future__ import annotations
 
 import os
 import subprocess
 import time
+import traceback
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from .hours import IST, is_trading_day, now_ist, session_bounds
 from .__main__ import cmd_scan
+from .hours import IST, is_trading_day, now_ist, session_bounds
+
+CANDLE_DELAY = timedelta(seconds=20)
+EARLIEST_START = timedelta(minutes=60)
+MAX_RUNTIME = timedelta(hours=5)
+WORKFLOW = "scanner.yml"
 
 
 def session_stop(now: datetime) -> datetime:
+    """Stop shortly after the close, or earlier so one GitHub job stays under its limit."""
     local = now.astimezone(IST)
     _, close = session_bounds(local.date())
-    midday = local.replace(hour=12, minute=25, second=0, microsecond=0)
-    if local < midday:
-        return midday
-    return close + timedelta(minutes=10)
+    return min(close + timedelta(minutes=10), local + MAX_RUNTIME)
+
+
+def first_scan_time(now: datetime) -> datetime:
+    local = now.astimezone(IST)
+    start, _ = session_bounds(local.date())
+    return start + timedelta(minutes=15) + CANDLE_DELAY
 
 
 def next_scan_time(now: datetime) -> datetime:
     """A few seconds after the next 15-minute candle close."""
     local = now.astimezone(IST)
-    minute = (local.minute // 15) * 15
-    slot = local.replace(minute=minute, second=0, microsecond=0)
-    close = slot + timedelta(minutes=15)
-    if local >= close:
-        close += timedelta(minutes=15)
-    return close + timedelta(seconds=20)
+    slot = local.replace(minute=(local.minute // 15) * 15, second=0, microsecond=0)
+    wake = slot + CANDLE_DELAY
+    if wake <= local:
+        wake += timedelta(minutes=15)
+    return wake
 
 
-def publish_scan(output: Path) -> None:
-    """Commit the latest scan so the Vercel page can show it during the session."""
+def in_session_window(now: datetime) -> bool:
+    local = now.astimezone(IST)
+    if not is_trading_day(local.date()):
+        return False
+    start, close = session_bounds(local.date())
+    return start - EARLIEST_START <= local < close + timedelta(minutes=10)
+
+
+def _git(*args: str) -> subprocess.CompletedProcess:
+    return subprocess.run(["git", *args], check=True, capture_output=True, text=True)
+
+
+def publish_scan(output: Path, attempts: int = 3) -> bool:
+    """Commit the latest scan on top of the newest main so the Vercel page can show it."""
     if os.environ.get("GITHUB_ACTIONS") != "true" or not output.exists():
-        return
-    subprocess.run(["git", "add", str(output)], check=True)
-    unchanged = subprocess.run(["git", "diff", "--cached", "--quiet"]).returncode == 0
-    if unchanged:
-        return
-    subprocess.run(["git", "commit", "-m", "Update latest scan result"], check=True)
-    subprocess.run(["git", "pull", "--rebase", "origin", "main"], check=True)
-    subprocess.run(["git", "push", "origin", "HEAD:main"], check=True)
+        return False
+    content = output.read_text()
+    for attempt in range(attempts):
+        try:
+            _git("fetch", "origin", "main")
+            _git("reset", "--hard", "origin/main")
+            output.write_text(content)
+            _git("add", str(output))
+            if subprocess.run(["git", "diff", "--cached", "--quiet"]).returncode == 0:
+                return False
+            _git("commit", "-m", "Update latest scan result")
+            _git("push", "origin", "HEAD:main")
+            return True
+        except subprocess.CalledProcessError as exc:
+            print(f"Publish attempt {attempt + 1} failed: {exc.stderr.strip()}")
+            time.sleep(5 * (attempt + 1))
+    output.write_text(content)
+    return False
 
 
 def scan_and_publish(now: datetime, output: Path) -> None:
-    cmd_scan("nifty50", now, None, output)
-    publish_scan(output)
+    before = output.read_text() if output.exists() else None
+    try:
+        cmd_scan("nifty50", now, None, output)
+    except Exception:
+        traceback.print_exc()
+        return
+    if output.exists() and output.read_text() != before:
+        publish_scan(output)
 
 
-def run_session(output: Path = Path("web/latest.json")) -> int:
+def hand_off() -> None:
+    """Start the next scanner job when this one reaches its runtime cap before the close."""
+    if os.environ.get("GITHUB_ACTIONS") != "true":
+        return
+    result = subprocess.run(["gh", "workflow", "run", WORKFLOW, "--ref", "main"], capture_output=True, text=True)
+    if result.returncode:
+        print(f"Could not start the next scanner job: {result.stderr.strip()}")
+
+
+def _sleep_until(moment: datetime) -> None:
+    while (delay := (moment - now_ist()).total_seconds()) > 0:
+        time.sleep(delay)
+
+
+def run_session(output: Path = Path("web/latest.json"), event: str | None = None) -> int:
+    event = event if event is not None else os.environ.get("GITHUB_EVENT_NAME", "workflow_dispatch")
     now = now_ist()
-    if not is_trading_day(now.date()):
-        print(f"{now.date().isoformat()} is not an NSE trading day. Writing the latest completed scan.")
-        scan_and_publish(now, output)
+    if not in_session_window(now):
+        if event == "workflow_dispatch":
+            print(f"{now.isoformat()} is outside the NSE session. Writing the latest completed scan.")
+            scan_and_publish(now, output)
+        else:
+            print(f"{now.isoformat()} is outside the NSE session. Nothing to scan.")
         return 0
 
     stop = session_stop(now)
+    _, close = session_bounds(now.date())
+    final_scan = close + CANDLE_DELAY
     print(f"Session scan until {stop.isoformat()}")
-    # Scan immediately if a candle has already completed, then wait for the next close.
-    scan_and_publish(now, output)
+    _sleep_until(first_scan_time(now))
 
     while True:
-        now = now_ist()
-        if now >= stop:
-            print("Session window finished.")
+        started = now_ist()
+        scan_and_publish(started, output)
+        if started >= final_scan:
+            print("Final candle of the session is scanned.")
             return 0
-        wake = next_scan_time(now)
+        wake = next_scan_time(started)
         if wake >= stop:
-            sleep_for = max(0.0, (stop - now).total_seconds())
-            time.sleep(sleep_for)
-            print("Session window finished.")
+            if stop < close + timedelta(minutes=10):
+                print("Runtime cap reached. Handing off to a new scanner job.")
+                hand_off()
             return 0
-        sleep_for = max(0.0, (wake - now).total_seconds())
         print(f"Next scan at {wake.isoformat()}")
-        time.sleep(sleep_for)
-        scan_and_publish(now_ist(), output)
+        _sleep_until(wake)
 
 
 def main() -> int:

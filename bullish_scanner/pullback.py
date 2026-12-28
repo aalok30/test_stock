@@ -2,16 +2,16 @@
 
 from __future__ import annotations
 
-import time
 from dataclasses import dataclass
 from datetime import datetime
 from urllib.parse import quote
 
+from .candles import is_fresh
 from .ema import ema_series
 from .models import Candle, nse_chart_url
-from .scan import chart_slice
+from .scan import WORKERS, chart_slice, scan_parallel
 from .universe import Stock
-from .yahoo import CandleFetchError, YahooCandles
+from .yahoo import YahooCandles
 
 
 @dataclass(frozen=True)
@@ -160,27 +160,23 @@ def scan_pullbacks(
     stocks: list[Stock],
     now: datetime,
     client: YahooCandles | None = None,
-    pause_sec: float = 0.08,
+    workers: int = WORKERS,
 ) -> PullbackScan:
     source = client or YahooCandles()
-    setups: list[PullbackSetup] = []
-    failed: list[str] = []
-    for index, stock in enumerate(stocks):
-        try:
-            candles_60 = source.completed(stock.yahoo_symbol, "60m", "1mo", now, 60)
-            candles_15 = source.completed(stock.yahoo_symbol, "15m", "5d", now, 15)
-        except CandleFetchError:
-            failed.append(stock.symbol)
-            continue
+
+    def check(stock: Stock) -> PullbackSetup | None:
+        candles_15 = source.completed(stock.yahoo_symbol, "15m", "5d", now, 15)
+        if not is_fresh(candles_15, now):
+            return None
+        candles_60 = source.completed(stock.yahoo_symbol, "60m", "1mo", now, 60)
         hit_60 = detect_pullback(candles_60, "1h", recent_bars=16, pullback_max=8, min_thrust=0.018)
         hit_15 = detect_pullback(candles_15, "15m", recent_bars=40, pullback_max=12, min_thrust=0.022)
         chosen = hit_60 or hit_15
-        if chosen is not None:
-            also = None
-            if hit_60 is not None and hit_15 is not None:
-                also = "15m"
-            setups.append(PullbackSetup(stock.symbol, stock.name, chosen, also))
-        if pause_sec and index < len(stocks) - 1:
-            time.sleep(pause_sec)
+        if chosen is None:
+            return None
+        also = "15m" if hit_60 is not None and hit_15 is not None else None
+        return PullbackSetup(stock.symbol, stock.name, chosen, also)
+
+    setups, failed = scan_parallel(stocks, check, workers)
     setups.sort(key=lambda setup: setup.hit.thrust_pct, reverse=True)
     return PullbackScan(setups=setups, scanned=len(stocks), failed=tuple(failed))

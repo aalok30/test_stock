@@ -135,8 +135,10 @@
       <div class="stat"><span>9 EMA pullbacks</span><strong id="ema9-count">—</strong></div>
     </section>
     <section id="banner"></section>
+    <section id="status"></section>
     <section id="ema9"></section>
     <section id="pullbacks"></section>
+    <h2>Nifty 50 bullish momentum</h2>
     <section id="results"></section>
     <p class="note">This page shows scanner results only. It does not place orders and it is not investment advice. Each suggestion opens a TradingView chart on this page, with EMA 9, EMA 20, and volume. TradingView does not allow NSE symbols in that widget, and BSE charts there are end-of-day, so the scanner chart keeps the NSE timeframe and the entry, stop, and target lines.</p>
   </main>
@@ -308,7 +310,7 @@
 
     function render(data) {
       document.getElementById("as-of").textContent = formatTime(data.as_of);
-      document.getElementById("market").textContent = data.market_open ? "Open" : (data.trading_day ? "Closed for now" : "Closed today");
+      updateStatus(data);
       document.getElementById("scanned").textContent = data.scanned ?? "—";
       const setups = data.setups || [];
       const pullbackSetups = (data.pullback && data.pullback.setups) || [];
@@ -551,8 +553,42 @@
         ctx.fillText(clock(candles[signalIndex].ts) + (setup.confirm_time ? " buyers return" : setup.breakout_time ? " breakout" : " signal"), width - pad.right, height - 4);
     }
 
+    function istClock(date) {
+      const shifted = new Date(date.getTime() + 330 * 60000);
+      return {
+        day: shifted.toISOString().slice(0, 10),
+        weekday: shifted.getUTCDay(),
+        minutes: shifted.getUTCHours() * 60 + shifted.getUTCMinutes(),
+      };
+    }
+
+    function updateStatus(data) {
+      const now = new Date();
+      const clockNow = istClock(now);
+      const holidays = data.holidays || [];
+      const tradingDay = clockNow.weekday >= 1 && clockNow.weekday <= 5 && !holidays.includes(clockNow.day);
+      const open = tradingDay && clockNow.minutes >= 555 && clockNow.minutes < 930;
+      document.getElementById("market").textContent = open ? "Open" : (tradingDay ? "Closed for now" : "Closed today");
+
+      const messages = [];
+      const age = (now - new Date(data.as_of)) / 60000;
+      if (open && clockNow.minutes >= 580 && age > 30) {
+        messages.push(`This scan is from ${formatTime(data.as_of)}. A newer live scan has not been published yet.`);
+      }
+      const failed = new Set([
+        ...(data.failed || []),
+        ...((data.pullback && data.pullback.failed) || []),
+        ...((data.ema9_pullback && data.ema9_pullback.failed) || []),
+      ]);
+      if (failed.size) {
+        messages.push(`Candle data was unavailable for ${failed.size} stock${failed.size === 1 ? "" : "s"} in this scan.`);
+      }
+      document.getElementById("status").innerHTML = messages.map((text) => `<div class="banner">${escapeHtml(text)}</div>`).join("");
+    }
+
     let renderedKey = "";
     let tradingViewLoader = null;
+    let chartObserver = null;
 
     function scanKey(data) {
       const symbols = [
@@ -577,15 +613,29 @@
     }
 
     function mountTradingCharts() {
+      if (chartObserver) chartObserver.disconnect();
       const nodes = [...document.querySelectorAll(".tv-chart")];
       if (!nodes.length) return;
+      if (!("IntersectionObserver" in window)) {
+        loadTradingCharts(nodes);
+        return;
+      }
+      chartObserver = new IntersectionObserver((entries, observer) => {
+        const visible = entries.filter((entry) => entry.isIntersecting).map((entry) => entry.target);
+        visible.forEach((node) => observer.unobserve(node));
+        if (visible.length) loadTradingCharts(visible);
+      }, { rootMargin: "800px 0px" });
+      nodes.forEach((node) => chartObserver.observe(node));
+    }
+
+    function loadTradingCharts(nodes) {
       loadTradingView().then(() => {
         nodes.forEach((node) => {
-          if (node.dataset.mounted === "1") return;
+          if (node.dataset.mounted === "1" || !node.isConnected) return;
           node.dataset.mounted = "1";
           new TradingView.widget({
             autosize: true,
-            symbol: "BSE:" + node.dataset.symbol,
+            symbol: "BSE:" + node.dataset.symbol.replace(/[&-]/g, "_"),
             interval: "D",
             timezone: "Asia/Kolkata",
             theme: "dark",
@@ -623,15 +673,14 @@
         const data = await response.json();
         const key = scanKey(data);
         if (key === renderedKey) {
-          document.getElementById("as-of").textContent = formatTime(data.as_of);
-          document.getElementById("market").textContent = data.market_open ? "Open" : (data.trading_day ? "Closed for now" : "Closed today");
+          updateStatus(data);
           return;
         }
         renderedKey = key;
         render(data);
       } catch (error) {
-        renderedKey = "";
-        results.innerHTML = '<div class="empty error">' + error.message + "</div>";
+        if (renderedKey) return;
+        results.innerHTML = '<div class="empty error">' + escapeHtml(error.message) + "</div>";
       }
     }
 

@@ -1,15 +1,24 @@
 name: Bullish scanner
 
-# GitHub can start a scheduled job late, so each run stays alive and scans
-# after every completed 15-minute candle. A job may run for at most 6 hours.
+# GitHub can delay or drop a scheduled job, so the schedule fires every 30 minutes
+# through the session. Only one job runs at a time; the running job scans after
+# every completed 15-minute candle until the close.
 on:
   schedule:
-    - cron: "40 3 * * 1-5"   # 09:10 IST, morning session
-    - cron: "40 6 * * 1-5"   # 12:10 IST, afternoon session
+    - cron: "7,37 3-9 * * 1-5"   # 08:37 to 15:07 IST
+  push:
+    branches: [main]
+    paths:
+      - "bullish_scanner/**"
+      - "data/**"
+      - ".github/workflows/scanner.yml"
+      - "pyproject.toml"
+      - "uv.lock"
   workflow_dispatch:
 
 permissions:
   contents: write
+  actions: write
 
 concurrency:
   group: bullish-scanner
@@ -18,15 +27,20 @@ concurrency:
 jobs:
   scan:
     runs-on: ubuntu-latest
-    timeout-minutes: 240
+    timeout-minutes: 340
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: main
 
       - uses: astral-sh/setup-uv@v6
         with:
           python-version: "3.12"
 
       - name: Scan through the session and publish each result
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PYTHONUNBUFFERED: "1"
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
